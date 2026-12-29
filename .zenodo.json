@@ -1,0 +1,29 @@
+{
+  "title": "gab-family: escape and infinite exceptional basins in a balanced family of generalized Collatz maps",
+  "upload_type": "software",
+  "version": "1.0.0",
+  "creators": [
+    {
+      "name": "Román Pérez, José Luis",
+      "affiliation": "Independent researcher, Asturias, Spain",
+      "orcid": "0009-0007-4342-1592"
+    }
+  ],
+  "description": "<p>Formal base of rounds R1 and R2 on the maps g(n) = floor(3n/2) + a for odd n and g(n) = floor(2n/3) + b for even n, with a, b non-negative integers. Everything depends on s = 2a + 3b, and the product of the multipliers is d^d.</p><p>For s ≥ 4 a finite recurrence decides whether almost every orbit tends to infinity, with the rest ending in finitely many cycles, or every orbit ends in a cycle. It also gives explicit bounds on the exceptions, linear or exponential rates of escape, a finite test for cycles with infinite basins, and infinitely many parameters where such basins occur.</p><p>Contents: 24 Lean 4 modules (Lean 4.30.0-rc2), 212 clean axiom queries, the R1 and R2 manuscripts with tables matching each claim to a Lean theorem, and the results of six proof checkers. No sorry, no native_decide, no extra axioms.</p><p>The proofs, the Lean modules and the checks were developed with AI systems (ChatGPT, Claude and Gemini). No mathematician has reviewed these results yet. This record does not prove or disprove the Collatz conjecture.</p>",
+  "access_right": "open",
+  "license": "MIT",
+  "keywords": [
+    "generalized Collatz maps",
+    "3x+1 problem",
+    "discrete dynamical systems",
+    "number theory",
+    "Lean 4",
+    "formal verification"
+  ],
+  "related_identifiers": [
+    {"identifier": "10.4064/aa-46-2-125-143", "relation": "cites", "scheme": "doi"},
+    {"identifier": "10.1080/10236199808808155", "relation": "cites", "scheme": "doi"},
+    {"identifier": "10.1002/sapm1992863185", "relation": "cites", "scheme": "doi"}
+  ],
+  "notes": "Texts in docs/ are licensed CC BY 4.0. Code in lean/ and scripts/ is licensed MIT."
+}

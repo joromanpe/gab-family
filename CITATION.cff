@@ -1,0 +1,16 @@
+cff-version: 1.2.0
+message: "If you use this work, please cite it as below."
+title: "gab-family: escape and infinite exceptional basins in a balanced family of generalized Collatz maps"
+version: 1.0.0
+date-released: 2026-12-29
+license: MIT
+authors:
+  - family-names: "Román Pérez"
+    given-names: "José Luis"
+    affiliation: "Independent researcher, Asturias, Spain"
+    orcid: "https://orcid.org/0009-0007-4342-1592"
+repository-code: "https://github.com/joromanpe/gab-family"
+keywords:
+  - generalized Collatz maps
+  - Lean 4
+  - formal verification

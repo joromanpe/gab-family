@@ -1,0 +1,20 @@
+Uses axioms: propext, Quot.sound
+Running Lean paranoid kernel on solution
+Lean paranoid kernel accepts the solution
+Running lean4lean kernel on solution
+uncaught exception: at Nat.mod: (kernel) unknown constant 'Decidable.intro'
+lean4lean kernel rejected the solution
+Running nanoda kernel on solution
+nanoda kernel accepts the solution
+Running con-leche kernel on solution
+con-leche: stats: phases: parse 0.0s (index 0.0s), check 0.0s
+con-leche: stats: check pool: 0.076s wall, 16 workers, 1694 records, busy 0.945s (77.0%); tail 0.023s after the last start, 16 busy then, 0.158s worker-time in it (41.3%)
+con-leche: stats: peak RSS 0.08 GiB
+con-leche: accepted 1693 declarations (--verified)
+con-leche kernel accepts the solution
+Running con-ron kernel on solution
+con-ron: accepted 1693 declarations (--verified)
+con-ron kernel accepts the solution
+Running Lean default kernel on solution
+error: lean4lean exited with 1
+Lean default kernel accepts the solution

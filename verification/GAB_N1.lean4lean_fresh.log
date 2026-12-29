@@ -1,0 +1,9 @@
+GAB_N1:thmDecl WithVal.valueGroupEquiv._proof_4: lean4lean took 1221
+GAB_N1:thmDecl DoubleQuot.quotQuotEquivComm_symmₐ: lean4lean took 16206
+GAB_N1:thmDecl Submodule.pow_induction_on_left': lean4lean took 1394
+GAB_N1:thmDecl AffineIsometryEquiv.ofEq_symm: lean4lean took 1154
+GAB_N1:thmDecl Polynomial.iterate_derivative_derivative_mul_X: lean4lean took 17134
+GAB_N1:thmDecl IntermediateField.Lifts.union_isExtendible: lean4lean took 1344
+GAB_N1:thmDecl LinearMap.lTensor_tensor: lean4lean took 3069
+GAB_N1:thmDecl DoubleQuot.quotQuotEquivComm_symm: lean4lean took 16140
+checked 464697 declarations

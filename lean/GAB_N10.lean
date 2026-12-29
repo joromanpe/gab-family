@@ -1,0 +1,2635 @@
+/-
+  GAB · Núcleo Lean N10 · 25 de diciembre de 2026
+  Velocidad de divergencia, para TODAS las órbitas divergentes.
+
+  `diverge_iff_alcanza`: con retorno y Q > 0, una órbita tiende a infinito si y
+     solo si pasa por un múltiplo positivo de 3^H (en la coordenada y).
+  `lineal_exacto`, `lineal_dos_lados`: Q par, crecimiento lineal.
+  `exponencial`: Q impar, crecimiento al menos como (3/2)^(t/(P+1)).
+  `cota_superior`: nunca más rápido que (3/2)^t.
+  `ciclos_finitos_retorno`: con retorno también hay un número finito de ciclos.
+  P es explícito: P = H + 1 + T_{H-1}, con T dada por la recurrencia.
+
+  Las partes GAB4 a GAB9 son copia literal de GAB_N9.lean. Lo nuevo está en el
+  namespace GAB10. Sin Mathlib. Lean 4.30.0-rc2.
+-/
+
+namespace GAB4
+
+/-! ## 1. Definiciones -/
+
+def f (S y : Int) : Int := if y % 2 = 0 then 3 * y / 2 else (2 * y + S) / 3
+
+def h (S y : Int) : Int := (2 * y + S) / 3
+
+def fit (S : Int) : Nat → Int → Int
+  | 0, y => y
+  | k + 1, y => f S (fit S k y)
+
+def g (a b n : Nat) : Nat := if n % 2 = 1 then 3 * n / 2 + a else 2 * n / 3 + b
+
+def git (a b : Nat) : Nat → Nat → Nat
+  | 0, n => n
+  | k + 1, n => g a b (git a b k n)
+
+/-- Valoración 2-ádica (con el convenio v2 0 = 0, que no se usa). -/
+def v2 (n : Nat) : Nat :=
+  if h0 : n = 0 then 0 else if n % 2 = 0 then v2 (n / 2) + 1 else 0
+termination_by n
+decreasing_by omega
+
+/-- La recurrencia c_i. El último `else` solo se alcanza si ya hubo retorno. -/
+def c (S : Int) : Nat → Int
+  | 0 => 0
+  | i + 1 =>
+    if _h : v2 (h S (c S i)).natAbs < i + 1
+    then h S (c S i) + c S (v2 (h S (c S i)).natAbs)
+    else 0
+termination_by i => i
+
+/-- p_i = h(c_{i-1}), para i ≥ 1. -/
+def p (S : Int) (i : Nat) : Int := h S (c S (i - 1))
+
+/-- Primer retorno en la altura H. -/
+def RetornoEn (S : Int) (H : Nat) : Prop :=
+  1 ≤ H ∧ (2 : Int) ^ H ∣ p S H ∧ ∀ i, 1 ≤ i → i < H → ¬ (2 : Int) ^ i ∣ p S i
+
+/-- Q = p_H / 2^H. -/
+def Q (S : Int) (H : Nat) : Int := p S H / 2 ^ H
+
+/-- La sucesión u tiende a infinito. -/
+def TiendeInf (u : Nat → Nat) : Prop := ∀ B, ∃ K, ∀ k, K ≤ k → B < u k
+
+/-! ## 2. Lemas auxiliares -/
+
+theorem fit_add (S : Int) (a b : Nat) (y : Int) :
+    fit S (a + b) y = fit S a (fit S b y) := by
+  induction a with
+  | zero => rw [Nat.zero_add]; rfl
+  | succ a ih =>
+    rw [Nat.succ_add]
+    show f S (fit S (a + b) y) = f S (fit S a (fit S b y))
+    rw [ih]
+
+theorem v2_spec (n : Nat) (hn : n ≠ 0) : ∃ u, n = 2 ^ v2 n * u ∧ u % 2 = 1 := by
+  induction n using Nat.strongRecOn with
+  | ind n ih =>
+    unfold v2
+    rw [dif_neg hn]
+    by_cases he : n % 2 = 0
+    · rw [if_pos he]
+      obtain ⟨u, hu, ho⟩ := ih (n / 2) (by omega) (by omega)
+      refine ⟨u, ?_, ho⟩
+      rw [Nat.pow_succ, Nat.mul_right_comm, ← hu]
+      omega
+    · rw [if_neg he]
+      exact ⟨n, by simp, by omega⟩
+
+theorem v2_int (x : Int) (hx : x ≠ 0) : ∃ u : Int, x = 2 ^ v2 x.natAbs * u ∧ u % 2 = 1 := by
+  obtain ⟨u, hu, ho⟩ := v2_spec x.natAbs (by omega)
+  have hc : (x.natAbs : Int) = 2 ^ v2 x.natAbs * (u : Int) := by
+    have := congrArg (Nat.cast : Nat → Int) hu
+    rw [Int.natCast_mul, Int.natCast_pow] at this
+    exact this
+  rcases Int.natAbs_eq x with e | e
+  · exact ⟨u, by rw [← hc]; exact e, by omega⟩
+  · exact ⟨-u, by rw [Int.mul_neg, ← hc]; exact e, by omega⟩
+
+/-- Antes del retorno, λ_i < i y se cumple la recurrencia. -/
+theorem paso_rec (S : Int) (i : Nat) (hnr : ¬ (2 : Int) ^ (i + 1) ∣ p S (i + 1)) :
+    ∃ l u, l < i + 1 ∧ p S (i + 1) = 2 ^ l * u ∧ u % 2 = 1 ∧
+      c S (i + 1) = p S (i + 1) + c S l := by
+  have hp : p S (i + 1) = h S (c S i) := rfl
+  have h0 : p S (i + 1) ≠ 0 := fun e => hnr (by rw [e]; exact Int.dvd_zero _)
+  obtain ⟨u, hu, ho⟩ := v2_int _ h0
+  have hl : v2 (p S (i + 1)).natAbs < i + 1 := by
+    apply Nat.lt_of_not_le
+    intro hle
+    apply hnr
+    obtain ⟨d, hd⟩ := Nat.exists_eq_add_of_le hle
+    refine ⟨2 ^ d * u, ?_⟩
+    rw [← Int.mul_assoc, ← Int.pow_add, ← hd]
+    exact hu
+  refine ⟨_, u, hl, hu, ho, ?_⟩
+  rw [hp] at hl ⊢
+  rw [c, dif_pos hl]
+
+theorem pow2_par (i : Nat) (m : Int) : (2 ^ (i + 1) * m) % 2 = 0 := by
+  have e : (2 : Int) ^ (i + 1) * m = 2 * (2 ^ i * m) := by rw [Int.pow_succ]; ac_rfl
+  omega
+
+/-- c_i es impar para 1 ≤ i < H. -/
+theorem c_impar (S : Int) (H : Nat) (hnr : ∀ i, 1 ≤ i → i < H → ¬ (2 : Int) ^ i ∣ p S i)
+    (i : Nat) (h1 : 1 ≤ i) (hi : i < H) : c S i % 2 = 1 := by
+  induction i using Nat.strongRecOn with
+  | ind i ih =>
+    cases i with
+    | zero => omega
+    | succ i =>
+      obtain ⟨l, u, hl, hp, ho, hc⟩ := paso_rec S i (hnr _ h1 hi)
+      rw [hc]
+      cases l with
+      | zero =>
+        have e0 : c S 0 = 0 := by rw [c]
+        rw [Int.pow_zero, Int.one_mul] at hp
+        omega
+      | succ l =>
+        have := ih (l + 1) hl (by omega) (by omega)
+        have := pow2_par l u
+        omega
+
+/-- v pasos pares seguidos: 2^v·w ↦ 3^v·w. -/
+theorem bajada (S : Int) (v : Nat) (w : Int) : fit S v (2 ^ v * w) = 3 ^ v * w := by
+  induction v generalizing w with
+  | zero => simp [fit]
+  | succ v ih =>
+    have e1 : (2 : Int) ^ (v + 1) * w = 2 ^ v * (2 * w) := by rw [Int.pow_succ]; ac_rfl
+    have e2 : (3 : Int) ^ v * (2 * w) = 2 * (3 ^ v * w) := by ac_rfl
+    have e3 : (3 : Int) ^ (v + 1) * w = 3 * (3 ^ v * w) := by rw [Int.pow_succ]; ac_rfl
+    show f S (fit S v (2 ^ (v + 1) * w)) = _
+    rw [e1, ih, e2, e3]
+    unfold f
+    rw [if_pos (by omega)]
+    omega
+
+/-- Paso impar desde c_i + 2^i·3m. -/
+theorem subida (S : Int) (i : Nat) (m : Int) (ho : (c S i + 2 ^ i * (3 * m)) % 2 = 1) :
+    f S (c S i + 2 ^ i * (3 * m)) = p S (i + 1) + 2 ^ (i + 1) * m := by
+  have e1 : (2 : Int) ^ i * (3 * m) = 3 * (2 ^ i * m) := by ac_rfl
+  have e2 : (2 : Int) ^ (i + 1) * m = 2 * (2 ^ i * m) := by rw [Int.pow_succ]; ac_rfl
+  have hp : p S (i + 1) = (2 * c S i + S) / 3 := rfl
+  unfold f
+  rw [if_neg (by omega), hp, e1, e2]
+  omega
+
+theorem impar_en (S : Int) (H : Nat) (hnr : ∀ i, 1 ≤ i → i < H → ¬ (2 : Int) ^ i ∣ p S i)
+    (i : Nat) (hi : i < H) (m : Int) (hm : m % 2 = 1) :
+    (c S i + 2 ^ i * (3 * m)) % 2 = 1 := by
+  cases i with
+  | zero =>
+    have e0 : c S 0 = 0 := by rw [c]
+    rw [e0, Int.pow_zero]; omega
+  | succ i =>
+    have := c_impar S H hnr (i + 1) (by omega) hi
+    have := pow2_par i (3 * m)
+    omega
+
+/-! ## 3. Copia y bloque de retorno, sin hipótesis sobre el prefijo -/
+
+/-- **Copia.** Para i < H hay un número k de pasos, el mismo para todo m impar,
+    que lleva 3^i·m a c_i + 2^i·m. -/
+theorem copia (S : Int) (H : Nat) (hnr : ∀ i, 1 ≤ i → i < H → ¬ (2 : Int) ^ i ∣ p S i)
+    (i : Nat) (hi : i < H) :
+    ∃ k, ∀ m : Int, m % 2 = 1 → fit S k (3 ^ i * m) = c S i + 2 ^ i * m := by
+  induction i using Nat.strongRecOn with
+  | ind i ih =>
+    cases i with
+    | zero =>
+      refine ⟨0, fun m _ => ?_⟩
+      have e0 : c S 0 = 0 := by rw [c]
+      rw [e0]; simp [fit]
+    | succ i =>
+      obtain ⟨k1, h1⟩ := ih i (by omega) (by omega)
+      obtain ⟨l, u, hl, hp, ho, hc⟩ := paso_rec S i (hnr _ (by omega) hi)
+      obtain ⟨k2, h2⟩ := ih l hl (by omega)
+      refine ⟨k2 + (l + (1 + k1)), fun m hm => ?_⟩
+      have e1 : (3 : Int) ^ (i + 1) * m = 3 ^ i * (3 * m) := by rw [Int.pow_succ]; ac_rfl
+      obtain ⟨d, hd⟩ : ∃ d, i + 1 = l + (d + 1) := ⟨i - l, by omega⟩
+      have e2 : p S (i + 1) + 2 ^ (i + 1) * m = 2 ^ l * (u + 2 ^ (d + 1) * m) := by
+        rw [hp, hd, Int.pow_add, Int.mul_add]; ac_rfl
+      have hodd : (u + 2 ^ (d + 1) * m) % 2 = 1 := by
+        have := pow2_par d m
+        omega
+      rw [fit_add, fit_add, fit_add, e1, h1 (3 * m) (by omega)]
+      change fit S k2 (fit S l (f S (c S i + 2 ^ i * (3 * m)))) = _
+      rw [subida S i m (impar_en S H hnr i (by omega) m hm), e2, bajada,
+        h2 _ hodd, ← e2, hc]
+      omega
+
+/-- **Bloque de retorno.** P ≥ 1 no depende de m. -/
+theorem bloque (S : Int) (H : Nat) (hR : RetornoEn S H) :
+    ∃ P, 1 ≤ P ∧ ∀ m : Int, m % 2 = 1 →
+      fit S P (3 ^ H * m) = 3 ^ H * (m + Q S H) := by
+  obtain ⟨h1, hd, hnr⟩ := hR
+  cases H with
+  | zero => omega
+  | succ i =>
+    obtain ⟨k1, hk⟩ := copia S (i + 1) hnr i (by omega)
+    refine ⟨(i + 1) + (1 + k1), by omega, fun m hm => ?_⟩
+    have e1 : (3 : Int) ^ (i + 1) * m = 3 ^ i * (3 * m) := by rw [Int.pow_succ]; ac_rfl
+    have e2 : p S (i + 1) + 2 ^ (i + 1) * m = 2 ^ (i + 1) * (m + Q S (i + 1)) := by
+      rw [Int.mul_add]
+      unfold Q
+      rw [Int.mul_ediv_cancel' hd, Int.add_comm]
+    rw [fit_add S (i + 1) (1 + k1), fit_add S 1 k1, e1, hk (3 * m) (by omega)]
+    change fit S (i + 1) (f S (c S i + 2 ^ i * (3 * m))) = _
+    rw [subida S i m (impar_en S (i + 1) hnr i (by omega) m hm), e2, bajada]
+
+/-- **Escalera general.** Q par: crecimiento lineal para todo s con retorno. -/
+theorem escalera_general (S : Int) (H : Nat) (hR : RetornoEn S H) (hQ : Q S H % 2 = 0) :
+    ∃ P, 1 ≤ P ∧ ∀ (k : Nat) (m : Int), m % 2 = 1 →
+      fit S (k * P) (3 ^ H * m) = 3 ^ H * (m + k * Q S H) := by
+  obtain ⟨P, hP, hb⟩ := bloque S H hR
+  refine ⟨P, hP, fun k => ?_⟩
+  induction k with
+  | zero => intro m _; simp [fit]
+  | succ k ih =>
+    intro m hm
+    rw [Nat.succ_mul, fit_add, hb m hm, ih _ (by omega)]
+    rw [Int.natCast_add, Int.natCast_one, Int.add_mul, Int.one_mul]
+    congr 1
+    omega
+
+/-- Con Q > 0, desde 3^H·m siempre se llega a 3^H·m' con m' > m. -/
+theorem sube (S : Int) (H : Nat) (hR : RetornoEn S H) (hQ : 0 < Q S H)
+    (m : Int) (hm : 0 < m) :
+    ∃ k m', m < m' ∧ fit S k (3 ^ H * m) = 3 ^ H * m' := by
+  by_cases he : m % 2 = 0
+  · refine ⟨1, 3 * (m / 2), by omega, ?_⟩
+    show f S (3 ^ H * m) = _
+    have e1 : (3 : Int) ^ H * m = 2 * (3 ^ H * (m / 2)) := by
+      rw [show (2 : Int) * (3 ^ H * (m / 2)) = 3 ^ H * (2 * (m / 2)) by ac_rfl]
+      congr 1
+      omega
+    have e2 : (3 : Int) ^ H * (3 * (m / 2)) = 3 * (3 ^ H * (m / 2)) := by ac_rfl
+    rw [e1, e2]
+    unfold f
+    rw [if_pos (by omega)]
+    omega
+  · obtain ⟨P, _, hb⟩ := bloque S H hR
+    exact ⟨P, m + Q S H, by omega, hb m (by omega)⟩
+
+theorem sube_mucho (S : Int) (H : Nat) (hR : RetornoEn S H) (hQ : 0 < Q S H)
+    (m : Int) (hm : 0 < m) (B : Nat) :
+    ∃ k m', (B : Int) < m' ∧ fit S k (3 ^ H * m) = 3 ^ H * m' := by
+  induction B with
+  | zero => exact ⟨0, m, by omega, rfl⟩
+  | succ B ih =>
+    obtain ⟨k, m', h1, h2⟩ := ih
+    obtain ⟨j, m'', h3, h4⟩ := sube S H hR hQ m' (by omega)
+    exact ⟨j + k, m'', by omega, by rw [fit_add, h2, h4]⟩
+
+/-! ## 4. Lema genérico: una órbita no acotada tiende a infinito -/
+
+/-- La órbita de x por F. -/
+def orb (F : Nat → Nat) (x : Nat) : Nat → Nat
+  | 0 => x
+  | k + 1 => F (orb F x k)
+
+theorem max_inicial (u : Nat → Nat) (n : Nat) : ∃ M, ∀ k, k < n → u k ≤ M := by
+  induction n with
+  | zero => exact ⟨0, fun k hk => by omega⟩
+  | succ n ih =>
+    obtain ⟨M, hM⟩ := ih
+    refine ⟨M + u n, fun k hk => ?_⟩
+    by_cases e : k = n
+    · rw [e]; omega
+    · have := hM k (by omega); omega
+
+theorem orb_igual (F : Nat → Nat) (x i j : Nat) (e : orb F x i = orb F x j) (r : Nat) :
+    orb F x (i + r) = orb F x (j + r) := by
+  induction r with
+  | zero => exact e
+  | succ r ih =>
+    show F (orb F x (i + r)) = F (orb F x (j + r))
+    rw [ih]
+
+/-- Si un valor se repite, la órbita está acotada. -/
+theorem acotada_si_repite (F : Nat → Nat) (x i j : Nat) (hij : i < j)
+    (e : orb F x i = orb F x j) : ∃ M, ∀ k, orb F x k ≤ M := by
+  obtain ⟨M, hM⟩ := max_inicial (orb F x) j
+  refine ⟨M, fun k => ?_⟩
+  induction k using Nat.strongRecOn with
+  | ind k ih =>
+    by_cases hk : k < j
+    · exact hM k hk
+    · have h1 := orb_igual F x i j e (k - j)
+      rw [show j + (k - j) = k by omega] at h1
+      rw [← h1]
+      exact ih _ (by omega)
+
+/-- **Lema genérico.** Órbita no acotada ⟹ tiende a infinito. -/
+theorem tiende_de_no_acotada (F : Nat → Nat) (x : Nat)
+    (hna : ∀ B, ∃ k, B < orb F x k) : TiendeInf (orb F x) := by
+  have hinj : ∀ i j, i < j → orb F x i ≠ orb F x j := by
+    intro i j hij e
+    obtain ⟨M, hM⟩ := acotada_si_repite F x i j hij e
+    obtain ⟨k, hk⟩ := hna M
+    have := hM k
+    omega
+  have key : ∀ B, ∃ K, ∀ k, K ≤ k → B ≤ orb F x k := by
+    intro B
+    induction B with
+    | zero => exact ⟨0, fun k _ => Nat.zero_le _⟩
+    | succ B ih =>
+      obtain ⟨K, hK⟩ := ih
+      by_cases hv : ∃ k1, orb F x k1 = B
+      · obtain ⟨k1, hk1⟩ := hv
+        refine ⟨K + k1 + 1, fun k hk => ?_⟩
+        have h1 := hK k (by omega)
+        have h2 := hinj k1 k (by omega)
+        omega
+      · refine ⟨K, fun k hk => ?_⟩
+        have h1 := hK k hk
+        have h2 : orb F x k ≠ B := fun e => hv ⟨k, e⟩
+        omega
+  exact fun B => key (B + 1)
+
+/-! ## 5. Traducción a g_ab y teorema final -/
+
+theorem puente (a b n : Nat) :
+    f (2 * a + 3 * b - 1) (n + 2 * a - 1) = (g a b n : Int) + 2 * a - 1 := by
+  unfold f g
+  repeat' split
+  all_goals omega
+
+theorem puente_iter (a b n k : Nat) :
+    fit (2 * a + 3 * b - 1) k (n + 2 * a - 1) = (git a b k n : Int) + 2 * a - 1 := by
+  induction k with
+  | zero => rfl
+  | succ k ih =>
+    show f _ (fit _ k _) = (g a b (git a b k n) : Int) + 2 * a - 1
+    rw [ih, puente]
+
+theorem git_orb (a b n k : Nat) : git a b k n = orb (g a b) n k := by
+  induction k with
+  | zero => rfl
+  | succ k ih => show g a b (git a b k n) = g a b (orb (g a b) n k); rw [ih]
+
+theorem pow3_pos (H : Nat) : (1 : Int) ≤ 3 ^ H := by
+  have : (0 : Int) < 3 ^ H := Int.pow_pos (by decide)
+  omega
+
+theorem mul_pow3_ge (H : Nat) (m : Int) (hm : 0 ≤ m) : m ≤ 3 ^ H * m := by
+  have := Int.mul_le_mul_of_nonneg_right (pow3_pos H) hm
+  omega
+
+/-- **Teorema N4.** Si s = 2a + 3b tiene retorno en H con Q > 0, toda semilla n
+    con n + 2a - 1 = 3^H·m, m > 0, tiene órbita que tiende a infinito. -/
+theorem escape (a b H n : Nat) (m : Int)
+    (hR : RetornoEn (2 * a + 3 * b - 1) H) (hQ : 0 < Q (2 * a + 3 * b - 1) H)
+    (hn : (n : Int) + 2 * a - 1 = 3 ^ H * m) (hm : 0 < m) :
+    TiendeInf (fun k => git a b k n) := by
+  have hna : ∀ B, ∃ k, B < orb (g a b) n k := by
+    intro B
+    obtain ⟨k, m', h1, h2⟩ := sube_mucho _ H hR hQ m hm (B + 2 * a)
+    refine ⟨k, ?_⟩
+    have h3 := puente_iter a b n k
+    rw [hn, h2] at h3
+    have h4 := mul_pow3_ge H m' (by omega)
+    rw [← git_orb]
+    omega
+  intro B
+  obtain ⟨K, hK⟩ := tiende_de_no_acotada (g a b) n hna B
+  exact ⟨K, fun k hk => by show B < git a b k n; rw [git_orb]; exact hK k hk⟩
+
+/-- Hay semillas arbitrariamente grandes que escapan. -/
+theorem escape_infinitas (a b H : Nat)
+    (hR : RetornoEn (2 * a + 3 * b - 1) H) (hQ : 0 < Q (2 * a + 3 * b - 1) H) (N : Nat) :
+    ∃ n, N < n ∧ TiendeInf (fun k => git a b k n) := by
+  have hg := mul_pow3_ge H ((N : Int) + 2 * a + 1) (by omega)
+  refine ⟨(3 ^ H * ((N : Int) + 2 * a + 1) - 2 * a + 1).toNat, by omega, ?_⟩
+  exact escape a b H _ ((N : Int) + 2 * a + 1) hR hQ (by omega) (by omega)
+
+/-! ## 6. Control: la definición de retorno no es vacía -/
+
+theorem retorno_s7 : RetornoEn 6 1 ∧ Q 6 1 = 1 := by
+  have h1 : p 6 1 = 2 := by simp [p, c, h]
+  refine ⟨⟨by decide, by rw [h1]; decide, fun i h2 h3 => by omega⟩, by unfold Q; rw [h1]; decide⟩
+
+theorem retorno_s252 : RetornoEn 251 3 ∧ Q 251 3 = 22 := by
+  have c1 : c 251 1 = 83 := by simp [c, h, v2]
+  have c2 : c 251 2 = 139 := by rw [c, c1]; simp [c, h, v2]
+  have p1 : p 251 1 = 83 := by simp [p, c, h]
+  have p2 : p 251 2 = 139 := by show h 251 (c 251 1) = _; rw [c1]; decide
+  have p3 : p 251 3 = 176 := by show h 251 (c 251 2) = _; rw [c2]; decide
+  refine ⟨⟨by decide, by rw [p3]; decide, fun i h2 h3 => ?_⟩, by unfold Q; rw [p3]; decide⟩
+  have : i = 1 ∨ i = 2 := by omega
+  rcases this with e | e
+  · rw [e, p1]; decide
+  · rw [e, p2]; decide
+
+/-- (a, b) = (2, 1), s = 7, Q impar: toda semilla n ≡ 0 (mod 3), n ≥ 3, escapa. -/
+theorem ejemplo_s7 (n : Nat) (h0 : 0 < n) (h3 : n % 3 = 0) :
+    TiendeInf (fun k => git 2 1 k n) :=
+  escape 2 1 1 n ((n : Int) / 3 + 1) retorno_s7.1 (by show 0 < Q 6 1; rw [retorno_s7.2]; decide)
+    (by rw [Int.pow_one]; omega) (by omega)
+
+end GAB4
+
+namespace GAB5
+open GAB4
+
+/-! ## 1. Repetición, ciclos y dicotomía (para cualquier F : ℕ → ℕ) -/
+
+/-- La órbita de x acaba en un ciclo. -/
+def AcabaEnCiclo (F : Nat → Nat) (x : Nat) : Prop :=
+  ∃ i d, 0 < d ∧ ∀ k, i ≤ k → orb F x (k + d) = orb F x k
+
+theorem ciclo_de_repite (F : Nat → Nat) (x i j : Nat) (hij : i < j)
+    (e : orb F x i = orb F x j) : AcabaEnCiclo F x := by
+  refine ⟨i, j - i, by omega, fun k hk => ?_⟩
+  have h1 := orb_igual F x i j e (k - i)
+  rw [show i + (k - i) = k by omega, show j + (k - i) = k + (j - i) by omega] at h1
+  exact h1.symm
+
+theorem no_tiende_de_ciclo (F : Nat → Nat) (x : Nat) (hc : AcabaEnCiclo F x) :
+    ¬ TiendeInf (orb F x) := by
+  intro ht
+  obtain ⟨i, d, hd, h1⟩ := hc
+  obtain ⟨M, hM⟩ := acotada_si_repite F x i (i + d) (by omega) (h1 i (Nat.le_refl _)).symm
+  obtain ⟨K, hK⟩ := ht M
+  have h2 := hK K (Nat.le_refl _)
+  have h3 := hM K
+  omega
+
+/-- Sin valores repetidos, la órbita tiende a infinito. -/
+theorem tiende_sin_repetir (F : Nat → Nat) (x : Nat)
+    (hinj : ∀ i j, i < j → orb F x i ≠ orb F x j) : TiendeInf (orb F x) := by
+  have key : ∀ B, ∃ K, ∀ k, K ≤ k → B ≤ orb F x k := by
+    intro B
+    induction B with
+    | zero => exact ⟨0, fun k _ => Nat.zero_le _⟩
+    | succ B ih =>
+      obtain ⟨K, hK⟩ := ih
+      by_cases hv : ∃ k1, orb F x k1 = B
+      · obtain ⟨k1, hk1⟩ := hv
+        refine ⟨K + k1 + 1, fun k hk => ?_⟩
+        have h1 := hK k (by omega)
+        have h2 := hinj k1 k (by omega)
+        omega
+      · refine ⟨K, fun k hk => ?_⟩
+        have h1 := hK k hk
+        have h2 : orb F x k ≠ B := fun e => hv ⟨k, e⟩
+        omega
+  exact fun B => key (B + 1)
+
+/-- **Dicotomía.** Toda órbita acaba en un ciclo o tiende a infinito. -/
+theorem dicotomia (F : Nat → Nat) (x : Nat) :
+    AcabaEnCiclo F x ∨ TiendeInf (orb F x) := by
+  by_cases hr : ∃ i j, i < j ∧ orb F x i = orb F x j
+  · obtain ⟨i, j, hij, e⟩ := hr
+    exact Or.inl (ciclo_de_repite F x i j hij e)
+  · exact Or.inr (tiende_sin_repetir F x (fun i j hij e => hr ⟨i, j, hij, e⟩))
+
+/-! ## 2. Los c_i están acotados cuando no hay retorno -/
+
+/-- Ausencia de retorno en todas las alturas. -/
+def SinRetorno (S : Int) : Prop := ∀ i, 1 ≤ i → ¬ (2 : Int) ^ i ∣ p S i
+
+theorem c_nonneg (S : Int) (hS : 0 ≤ S) (i : Nat) : 0 ≤ c S i := by
+  induction i using Nat.strongRecOn with
+  | ind i ih =>
+    cases i with
+    | zero => rw [c]; omega
+    | succ i =>
+      rw [c]
+      have h1 := ih i (by omega)
+      have h2 : 0 ≤ h S (c S i) := by unfold h; omega
+      split
+      · rename_i hl
+        have := ih _ hl
+        omega
+      · omega
+
+/-- 3^i (2c_j + S) ≤ 5^i S para j ≤ i. -/
+theorem crecimiento (S : Int) (hS : 0 ≤ S) (hn : SinRetorno S) (i : Nat) :
+    ∀ j, j ≤ i → 3 ^ i * (2 * c S j + S) ≤ 5 ^ i * S := by
+  induction i with
+  | zero =>
+    intro j hj
+    have : j = 0 := by omega
+    subst this
+    have e0 : c S 0 = 0 := by rw [c]
+    rw [e0]; simp
+  | succ i ih =>
+    have h5 : 0 ≤ (5 : Int) ^ i * S := Int.mul_nonneg (Int.le_of_lt (Int.pow_pos (by decide))) hS
+    have e5 : (5 : Int) ^ (i + 1) * S = 5 * (5 ^ i * S) := by rw [Int.pow_succ]; ac_rfl
+    have h3 : (0 : Int) ≤ 3 ^ i := Int.le_of_lt (Int.pow_pos (by decide))
+    have e3 : ∀ z : Int, (3 : Int) ^ (i + 1) * z = 3 * (3 ^ i * z) := by
+      intro z; rw [Int.pow_succ]; ac_rfl
+    intro j hj
+    rw [e3, e5]
+    by_cases hj2 : j ≤ i
+    · have := ih j hj2
+      omega
+    · have : j = i + 1 := by omega
+      subst this
+      obtain ⟨l, u, hl, _, _, hc⟩ := paso_rec S i (hn (i + 1) (by omega))
+      have a1 := ih i (Nat.le_refl _)
+      have a2 := ih l (by omega)
+      have hp : p S (i + 1) = (2 * c S i + S) / 3 := rfl
+      have a3 : 3 * (2 * c S (i + 1) + S) ≤ 2 * (2 * c S i + S) + 3 * (2 * c S l + S) := by
+        rw [hc, hp]; omega
+      have a4 := Int.mul_le_mul_of_nonneg_left a3 h3
+      have b1 : (3 : Int) ^ i * (3 * (2 * c S (i + 1) + S)) = 3 * (3 ^ i * (2 * c S (i + 1) + S)) := by
+        ac_rfl
+      have b2 : (3 : Int) ^ i * (2 * (2 * c S i + S) + 3 * (2 * c S l + S))
+          = 2 * (3 ^ i * (2 * c S i + S)) + 3 * (3 ^ i * (2 * c S l + S)) := by
+        rw [Int.mul_add]
+        congr 1 <;> ac_rfl
+      rw [b1, b2] at a4
+      omega
+
+/-- (6/5)^l supera cualquier N a partir de l = 4N. -/
+theorem seis_cinco (N l : Nat) (hl : 4 * N ≤ l) : N * 5 ^ l ≤ 6 ^ l := by
+  have h1 : ∀ n : Nat, (n + 1) * 5 ^ (4 * n) ≤ 6 ^ (4 * n) := by
+    intro n
+    induction n with
+    | zero => decide
+    | succ n ih =>
+      have e5 : (5 : Nat) ^ (4 * (n + 1)) = 625 * 5 ^ (4 * n) := by
+        rw [show 4 * (n + 1) = 4 + 4 * n by omega, Nat.pow_add]
+      have e6 : (6 : Nat) ^ (4 * (n + 1)) = 1296 * 6 ^ (4 * n) := by
+        rw [show 4 * (n + 1) = 4 + 4 * n by omega, Nat.pow_add]
+      have b1 : (n + 1 + 1) * (625 * 5 ^ (4 * n)) ≤ (2 * (n + 1)) * (625 * 5 ^ (4 * n)) :=
+        Nat.mul_le_mul_right _ (by omega)
+      have b2 : (2 * (n + 1)) * (625 * 5 ^ (4 * n)) = 1250 * ((n + 1) * 5 ^ (4 * n)) := by
+        rw [show (1250 : Nat) = 2 * 625 from rfl]; ac_rfl
+      rw [e5, e6]
+      omega
+  obtain ⟨d, rfl⟩ := Nat.exists_eq_add_of_le hl
+  have h2 := h1 N
+  have h3 : N * 5 ^ (4 * N) ≤ 6 ^ (4 * N) :=
+    Nat.le_trans (Nat.mul_le_mul_right _ (by omega)) h2
+  rw [Nat.pow_add, Nat.pow_add, ← Nat.mul_assoc]
+  exact Nat.mul_le_mul h3 (Nat.pow_le_pow_left (by decide) d)
+
+/-- Para l grande, 2c_l + S ≤ 2^l. -/
+theorem c_pequeno (S : Int) (hS : 0 ≤ S) (hn : SinRetorno S) (l : Nat)
+    (hl : 4 * S.toNat ≤ l) : 2 * c S l + S ≤ 2 ^ l := by
+  have h1 := crecimiento S hS hn l l (Nat.le_refl _)
+  have h2 : (S.toNat : Int) * 5 ^ l ≤ 6 ^ l := by
+    have := Int.ofNat_le.mpr (seis_cinco S.toNat l hl)
+    rw [Int.natCast_mul, Int.natCast_pow, Int.natCast_pow] at this
+    exact this
+  rw [Int.toNat_of_nonneg hS, Int.mul_comm] at h2
+  have e6 : (6 : Int) ^ l = 3 ^ l * 2 ^ l := by
+    rw [← Int.mul_pow]; rfl
+  rw [e6] at h2
+  exact Int.le_of_mul_le_mul_left (Int.le_trans h1 h2) (Int.pow_pos (by decide))
+
+theorem max_c (S : Int) (n : Nat) : ∃ M : Int, 0 ≤ M ∧ ∀ k, k < n → c S k ≤ M := by
+  obtain ⟨M, hM⟩ := max_inicial (fun k => (c S k).toNat) n
+  refine ⟨M, by omega, fun k hk => ?_⟩
+  have := hM k hk
+  simp only at this
+  omega
+
+/-- **Acotación.** Sin retorno, la sucesión c_i está acotada. -/
+theorem c_acotada (S : Int) (hS : 0 ≤ S) (hn : SinRetorno S) :
+    ∃ C : Int, 0 ≤ C ∧ ∀ i, c S i ≤ C := by
+  obtain ⟨M, hM0, hM⟩ := max_c S (4 * S.toNat)
+  refine ⟨3 * M + S, by omega, fun i => ?_⟩
+  induction i with
+  | zero => rw [c]; omega
+  | succ i ih =>
+    obtain ⟨l, u, hl, hpu, ho, hc⟩ := paso_rec S i (hn (i + 1) (by omega))
+    have hp : p S (i + 1) = (2 * c S i + S) / 3 := rfl
+    have hc0 := c_nonneg S hS i
+    have hpos : 0 ≤ p S (i + 1) := by rw [hp]; omega
+    by_cases hb : l < 4 * S.toNat
+    · have := hM l hb
+      omega
+    · have h1 := c_pequeno S hS hn l (by omega)
+      have h2l : (0 : Int) < 2 ^ l := Int.pow_pos (by decide)
+      have hu : 1 ≤ u := by
+        apply Int.not_lt.mp
+        intro hu0
+        have hu1 : u ≤ -1 := by omega
+        have := Int.mul_le_mul_of_nonneg_left hu1 (Int.le_of_lt h2l)
+        omega
+      have h2 := Int.mul_le_mul_of_nonneg_left hu (Int.le_of_lt h2l)
+      rw [← hpu] at h2
+      omega
+
+/-! ## 3. Sin retorno, toda órbita baja una y otra vez a una zona fija -/
+
+theorem c_impar' (S : Int) (hn : SinRetorno S) (i : Nat) (h1 : 1 ≤ i) : c S i % 2 = 1 :=
+  c_impar S (i + 1) (fun j hj _ => hn j hj) i h1 (by omega)
+
+/-- Desde y > 0 se llega a un impar w con y ≤ w ≤ y + C. -/
+theorem a_impar (S : Int) (hS : 0 ≤ S) (hn : SinRetorno S) (C : Int) (hC : ∀ i, c S i ≤ C)
+    (y : Int) (hy : 0 < y) :
+    ∃ k w, fit S k y = w ∧ w % 2 = 1 ∧ y ≤ w ∧ w ≤ y + C := by
+  obtain ⟨u, hu, ho⟩ := v2_int y (by omega)
+  generalize v2 y.natAbs = v at hu
+  obtain ⟨k, hk⟩ := copia S (v + 1) (fun j hj _ => hn j hj) v (by omega)
+  refine ⟨k + v, c S v + y, ?_, ?_, ?_, ?_⟩
+  · rw [fit_add, hu, bajada, hk u ho]
+  · cases v with
+    | zero =>
+      have e0 : c S 0 = 0 := by rw [c]
+      rw [Int.pow_zero, Int.one_mul] at hu
+      omega
+    | succ v =>
+      have := c_impar' S hn (v + 1) (by omega)
+      have := pow2_par v u
+      omega
+  · have := c_nonneg S hS v
+    omega
+  · have := hC v
+    omega
+
+/-- Una vuelta: de un impar w > 0 a otro impar w' > 0, con al menos un paso,
+    w' ≤ (2w + S)/3 + C. -/
+theorem vuelta (S : Int) (hS : 1 ≤ S) (hn : SinRetorno S) (C : Int) (hC : ∀ i, c S i ≤ C)
+    (w : Int) (hw : 0 < w) (ho : w % 2 = 1) :
+    ∃ k w', 1 ≤ k ∧ fit S k w = w' ∧ w' % 2 = 1 ∧ 0 < w' ∧ w' ≤ (2 * w + S) / 3 + C := by
+  obtain ⟨k, w', h1, h2, h3, h4⟩ :=
+    a_impar S (by omega) hn C hC ((2 * w + S) / 3) (by omega)
+  refine ⟨k + 1, w', by omega, ?_, h2, by omega, h4⟩
+  rw [fit_add]
+  have e : fit S 1 w = (2 * w + S) / 3 := by
+    show f S w = _
+    unfold f
+    rw [if_neg (by omega)]
+  rw [e, h1]
+
+/-- Desde un impar w > 0 se llega a un impar ≤ S + 3C. -/
+theorem baja (S : Int) (hS : 1 ≤ S) (hn : SinRetorno S) (C : Int) (hC : ∀ i, c S i ≤ C)
+    (N : Nat) : ∀ w : Int, w.toNat ≤ N → 0 < w → w % 2 = 1 →
+    ∃ k w', fit S k w = w' ∧ w' % 2 = 1 ∧ 0 < w' ∧ w' ≤ S + 3 * C := by
+  induction N with
+  | zero => intro w h1 h2; omega
+  | succ N ih =>
+    intro w h1 h2 ho
+    by_cases hb : w ≤ S + 3 * C
+    · exact ⟨0, w, rfl, ho, h2, hb⟩
+    · obtain ⟨k, w1, _, e1, o1, p1, b1⟩ := vuelta S hS hn C hC w h2 ho
+      obtain ⟨j, w2, e2, o2, p2, b2⟩ := ih w1 (by omega) p1 o1
+      exact ⟨j + k, w2, by rw [fit_add, e1, e2], o2, p2, b2⟩
+
+/-- Y se vuelve a esa zona en tiempos tan grandes como se quiera. -/
+theorem recurrente (S : Int) (hS : 1 ≤ S) (hn : SinRetorno S) (C : Int)
+    (hC : ∀ i, c S i ≤ C) (y : Int) (hy : 0 < y) (K : Nat) :
+    ∃ k w, K ≤ k ∧ fit S k y = w ∧ w % 2 = 1 ∧ 0 < w ∧ w ≤ S + 3 * C := by
+  induction K with
+  | zero =>
+    obtain ⟨k, w, e1, o1, b1, _⟩ := a_impar S (by omega) hn C hC y hy
+    obtain ⟨j, w2, e2, o2, p2, b2⟩ := baja S hS hn C hC w.toNat w (Nat.le_refl _) (by omega) o1
+    exact ⟨j + k, w2, by omega, by rw [fit_add, e1, e2], o2, p2, b2⟩
+  | succ K ih =>
+    obtain ⟨k, w, hk, e1, o1, p1, b1⟩ := ih
+    obtain ⟨j, w2, hj, e2, o2, p2, b2⟩ := vuelta S hS hn C hC w p1 o1
+    exact ⟨j + k, w2, by omega, by rw [fit_add, e1, e2], o2, p2, by omega⟩
+
+/-! ## 4. El caso Q = 0: S = 1 y S = 2 -/
+
+/-- La órbita de y por f repite algún valor. -/
+def Repite (S y : Int) : Prop := ∃ i j, i < j ∧ fit S i y = fit S j y
+
+theorem repite_atras (S y : Int) (k : Nat) (hr : Repite S (fit S k y)) : Repite S y := by
+  obtain ⟨i, j, hij, e⟩ := hr
+  exact ⟨i + k, j + k, by omega, by rw [fit_add, fit_add, e]⟩
+
+theorem q_cero (S : Int) (h1 : 1 ≤ S) (h2 : S ≤ 2) (N : Nat) :
+    ∀ y : Int, y.toNat ≤ N → 0 < y → Repite S y := by
+  induction N with
+  | zero => intro y a b; omega
+  | succ N ih =>
+    intro y hy hpos
+    by_cases he : y % 2 = 0
+    · obtain ⟨u, hu, ho⟩ := v2_int y (by omega)
+      generalize v2 y.natAbs = v at hu
+      cases v with
+      | zero => rw [Int.pow_zero, Int.one_mul] at hu; omega
+      | succ v =>
+        apply repite_atras S y (v + 1)
+        rw [hu, bajada]
+        have e3 : (3 : Int) ^ (v + 1) * u = 3 * (3 ^ v * u) := by rw [Int.pow_succ]; ac_rfl
+        have hz : (3 ^ v * u) % 2 = 1 := by
+          have h3 : ∀ n : Nat, (3 : Int) ^ n % 2 = 1 := by
+            intro n
+            induction n with
+            | zero => decide
+            | succ n ih => rw [Int.pow_succ, Int.mul_emod, ih]; decide
+          rw [Int.mul_emod, h3, ho]; decide
+        rw [e3]
+        generalize (3 : Int) ^ v * u = z at hz
+        refine ⟨0, 2, by omega, ?_⟩
+        show 3 * z = f S (f S (3 * z))
+        have a1 : f S (3 * z) = 2 * z := by unfold f; rw [if_neg (by omega)]; omega
+        have a2 : f S (2 * z) = 3 * z := by unfold f; rw [if_pos (by omega)]; omega
+        rw [a1, a2]
+    · have ef : f S y = (2 * y + S) / 3 := by unfold f; rw [if_neg he]
+      by_cases hy1 : y = 1
+      · refine ⟨0, 1, by omega, ?_⟩
+        show y = f S y
+        rw [ef]; omega
+      · apply repite_atras S y 1
+        show Repite S (f S y)
+        rw [ef]
+        exact ih _ (by omega) (by omega)
+
+/-! ## 5. Vuelta a g_ab -/
+
+/-- Si no hay retorno con Q > 0 y S ≥ 1: o no hay retorno, o S ≤ 2. -/
+theorem casos (S : Int) (_hS : 1 ≤ S) (hno : ¬ ∃ H, RetornoEn S H ∧ 0 < Q S H) :
+    SinRetorno S ∨ S ≤ 2 := by
+  by_cases hS2 : S ≤ 2
+  · exact Or.inr hS2
+  · refine Or.inl (fun i => ?_)
+    induction i using Nat.strongRecOn with
+    | ind i ih =>
+      intro h1 hd
+      apply hno
+      refine ⟨i, ⟨h1, hd, fun j hj hji => ih j hji hj⟩, ?_⟩
+      have hc := c_nonneg S (by omega) (i - 1)
+      have hp : 0 < p S i := by unfold p h; omega
+      have e := Int.mul_ediv_cancel' hd
+      have h2 : (0 : Int) < 2 ^ i := Int.pow_pos (by decide)
+      apply Int.lt_of_not_ge
+      intro hq
+      have := Int.mul_le_mul_of_nonneg_left hq (Int.le_of_lt h2)
+      unfold Q at this
+      omega
+
+/-- Semillas con y > 0. -/
+theorem ciclo_pos (a b n : Nat) (hab : 1 ≤ 2 * (a : Int) + 3 * b - 1)
+    (hno : ¬ ∃ H, RetornoEn (2 * a + 3 * b - 1) H ∧ 0 < Q (2 * a + 3 * b - 1) H)
+    (hy : 0 < (n : Int) + 2 * a - 1) : AcabaEnCiclo (g a b) n := by
+  rcases casos _ hab hno with hn | h2
+  · rcases dicotomia (g a b) n with hc | ht
+    · exact hc
+    · exfalso
+      obtain ⟨C, hC0, hC⟩ := c_acotada _ (by omega) hn
+      obtain ⟨K, hK⟩ := ht (2 * a + 3 * b - 1 + 3 * C + 1 : Int).toNat
+      obtain ⟨k, w, hk, e, _, _, hw⟩ := recurrente _ hab hn C hC _ hy K
+      have h1 := hK k hk
+      rw [← git_orb] at h1
+      have h3 := puente_iter a b n k
+      omega
+  · obtain ⟨i, j, hij, e⟩ := q_cero _ hab h2 _ _ (Nat.le_refl _) hy
+    rw [puente_iter, puente_iter] at e
+    refine ciclo_de_repite (g a b) n i j hij ?_
+    rw [← git_orb, ← git_orb]
+    omega
+
+theorem orb_suc (F : Nat → Nat) (x k : Nat) : orb F x (k + 1) = orb F (F x) k := by
+  induction k with
+  | zero => rfl
+  | succ k ih => show F (orb F x (k + 1)) = F (orb F (F x) k); rw [ih]
+
+theorem ciclo_atras (F : Nat → Nat) (x : Nat) (hc : AcabaEnCiclo F (F x)) :
+    AcabaEnCiclo F x := by
+  obtain ⟨i, d, hd, h1⟩ := hc
+  refine ⟨i + 1, d, hd, fun k hk => ?_⟩
+  obtain ⟨j, rfl⟩ : ∃ j, k = j + 1 := ⟨k - 1, by omega⟩
+  rw [show j + 1 + d = (j + d) + 1 by omega, orb_suc, orb_suc]
+  exact h1 j (by omega)
+
+/-- **Todo acaba en ciclos** si no hay retorno con Q > 0. Para toda semilla n ≥ 0. -/
+theorem todo_ciclos (a b : Nat) (h0 : ¬ (a = 0 ∧ b = 0))
+    (hno : ¬ ∃ H, RetornoEn (2 * a + 3 * b - 1) H ∧ 0 < Q (2 * a + 3 * b - 1) H)
+    (n : Nat) : AcabaEnCiclo (g a b) n := by
+  have hab : 1 ≤ 2 * (a : Int) + 3 * b - 1 := by omega
+  -- semillas positivas: y > 0, o bien n = 1 y a = 0 (y = 0, punto fijo)
+  have hpos : ∀ n : Nat, 0 < n → AcabaEnCiclo (g a b) n := by
+    intro n hn
+    by_cases hy : 0 < (n : Int) + 2 * a - 1
+    · exact ciclo_pos a b n hab hno hy
+    · have hn1 : n = 1 := by omega
+      have ha : a = 0 := by omega
+      subst hn1; subst ha
+      refine ciclo_de_repite _ 1 0 1 (by omega) ?_
+      show 1 = g 0 b 1
+      unfold g; simp
+  by_cases hn : 0 < n
+  · exact hpos n hn
+  · have : n = 0 := by omega
+    subst this
+    by_cases hb : b = 0
+    · subst hb
+      refine ciclo_de_repite _ 0 0 1 (by omega) ?_
+      show 0 = g a 0 0
+      unfold g; simp
+    · apply ciclo_atras
+      apply hpos
+      unfold g; simp; omega
+
+/-- **Teorema N5 (clasificación del escape).** Para (a, b) ≠ (0, 0), alguna órbita
+    de g_ab tiende a infinito si y solo si s = 2a + 3b tiene retorno con Q > 0. -/
+theorem clasificacion (a b : Nat) (h0 : ¬ (a = 0 ∧ b = 0)) :
+    (∃ n, TiendeInf (fun k => git a b k n)) ↔
+      ∃ H, RetornoEn (2 * a + 3 * b - 1) H ∧ 0 < Q (2 * a + 3 * b - 1) H := by
+  constructor
+  · rintro ⟨n, hn⟩
+    apply Classical.byContradiction
+    intro hno
+    refine no_tiende_de_ciclo _ n (todo_ciclos a b h0 hno n) (fun B => ?_)
+    obtain ⟨K, hK⟩ := hn B
+    exact ⟨K, fun k hk => by rw [← git_orb]; exact hK k hk⟩
+  · rintro ⟨H, hR, hQ⟩
+    obtain ⟨n, _, hn⟩ := escape_infinitas a b H hR hQ 0
+    exact ⟨n, hn⟩
+
+/-- **Finitud de ciclos.** Sin retorno hay una cota M, que solo depende de (a, b),
+    tal que toda órbita pasa por algún valor ≤ M. Por tanto cada ciclo contiene
+    un número ≤ M, y hay a lo sumo M + 1 ciclos. -/
+theorem ciclos_finitos (a b : Nat) (h0 : ¬ (a = 0 ∧ b = 0))
+    (hn : SinRetorno (2 * a + 3 * b - 1)) :
+    ∃ M, ∀ n, ∃ k, git a b k n ≤ M := by
+  obtain ⟨C, hC0, hC⟩ := c_acotada _ (by omega) hn
+  refine ⟨(2 * a + 3 * b - 1 + 3 * C + 1 : Int).toNat, fun n => ?_⟩
+  by_cases hy : 0 < (n : Int) + 2 * a - 1
+  · obtain ⟨k, w, _, e, _, _, hw⟩ := recurrente _ (by omega) hn C hC _ hy 0
+    have h3 := puente_iter a b n k
+    exact ⟨k, by omega⟩
+  · exact ⟨0, by show n ≤ _; omega⟩
+
+/-- Q = 0 solo ocurre en s = 2 y s = 3, y ahí toda órbita acaba en un ciclo. -/
+theorem s2_s3 (a b n : Nat) (hs : 2 * a + 3 * b = 2 ∨ 2 * a + 3 * b = 3) :
+    AcabaEnCiclo (g a b) n := by
+  apply todo_ciclos a b (by omega)
+  rintro ⟨H, ⟨h1, _, hm⟩, hq⟩
+  have p1 : p (2 * a + 3 * b - 1) 1 = 0 := by
+    show h _ (c _ 0) = 0
+    rw [c]; unfold h; omega
+  by_cases hH : H = 1
+  · subst hH
+    unfold Q at hq
+    rw [p1] at hq
+    exact absurd hq (by decide)
+  · exact hm 1 (by omega) (by omega) (by rw [p1]; exact Int.dvd_zero _)
+
+end GAB5
+
+namespace GAB6
+open GAB4 GAB5
+
+/-! ## 1. Contar -/
+
+/-- Suma de u 0, …, u (n-1). -/
+def suma (u : Nat → Nat) : Nat → Nat
+  | 0 => 0
+  | n + 1 => suma u n + u n
+
+open Classical in
+/-- Cuántos k < n cumplen P. -/
+noncomputable def cuenta (P : Nat → Prop) (n : Nat) : Nat :=
+  suma (fun k => if P k then 1 else 0) n
+
+/-- P tiene densidad natural cero: para todo m, #{k < X : P k} ≤ X/m si X es grande. -/
+def DensidadCero (P : Nat → Prop) : Prop :=
+  ∀ m, ∃ X0, ∀ X, X0 ≤ X → m * cuenta P X ≤ X
+
+/-- P tiene densidad natural uno: su complementario tiene densidad cero. -/
+def DensidadUno (P : Nat → Prop) : Prop := DensidadCero (fun k => ¬ P k)
+
+theorem suma_add (u : Nat → Nat) (a b : Nat) :
+    suma u (a + b) = suma u a + suma (fun k => u (a + k)) b := by
+  induction b with
+  | zero => rfl
+  | succ b ih =>
+    show suma u (a + b) + u (a + b) = suma u a + (suma (fun k => u (a + k)) b + u (a + b))
+    rw [ih]; omega
+
+theorem suma_mas (u v : Nat → Nat) (n : Nat) :
+    suma (fun k => u k + v k) n = suma u n + suma v n := by
+  induction n with
+  | zero => rfl
+  | succ n ih =>
+    show suma _ n + (u n + v n) = suma u n + u n + (suma v n + v n)
+    rw [ih]; omega
+
+theorem suma_le (u v : Nat → Nat) (n : Nat) (hle : ∀ k, k < n → u k ≤ v k) :
+    suma u n ≤ suma v n := by
+  induction n with
+  | zero => exact Nat.le_refl _
+  | succ n ih =>
+    have h1 := ih (fun k hk => hle k (by omega))
+    have h2 := hle n (by omega)
+    show suma u n + u n ≤ suma v n + v n
+    omega
+
+/-- Si todos los términos son ≤ c y uno es 0, la suma es ≤ (n-1)c. -/
+theorem suma_con_cero (u : Nat → Nat) (c n : Nat) (hle : ∀ k, k < n → u k ≤ c) :
+    suma u n ≤ n * c ∧ ((∃ k, k < n ∧ u k = 0) → suma u n + c ≤ n * c) := by
+  induction n with
+  | zero => exact ⟨by simp [suma], fun ⟨k, hk, _⟩ => by omega⟩
+  | succ n ih =>
+    obtain ⟨h1, h2⟩ := ih (fun k hk => hle k (by omega))
+    have h3 := hle n (by omega)
+    have e : (n + 1) * c = n * c + c := Nat.succ_mul n c
+    have es : suma u (n + 1) = suma u n + u n := rfl
+    refine ⟨by omega, ?_⟩
+    rintro ⟨k, hk, h0⟩
+    by_cases hkn : k = n
+    · subst hkn; omega
+    · have := h2 ⟨k, by omega, h0⟩
+      omega
+
+/-- Reparto por restos módulo D. -/
+theorem suma_restos (u : Nat → Nat) (D n : Nat) :
+    suma u (D * n) = suma (fun v => suma (fun t => u (v + D * t)) n) D := by
+  induction n with
+  | zero =>
+    have : ∀ d, suma (fun _ => 0) d = 0 := by
+      intro d
+      induction d with
+      | zero => rfl
+      | succ d ih => show suma _ d + 0 = 0; rw [ih]
+    exact (this D).symm
+  | succ n ih =>
+    rw [Nat.mul_succ, suma_add, ih, ← suma_mas]
+    congr 1
+    funext v
+    show _ + u (D * n + v) = suma (fun t => u (v + D * t)) n + u (v + D * n)
+    rw [Nat.add_comm (D * n) v]
+
+theorem cuenta_restos (P : Nat → Prop) (D n : Nat) :
+    cuenta P (D * n) = suma (fun v => cuenta (fun t => P (v + D * t)) n) D := suma_restos _ D n
+
+theorem cuenta_add (P : Nat → Prop) (a b : Nat) :
+    cuenta P (a + b) = cuenta P a + cuenta (fun k => P (a + k)) b := suma_add _ a b
+
+theorem cuenta_mono (P R : Nat → Prop) (n : Nat) (hPR : ∀ k, P k → R k) :
+    cuenta P n ≤ cuenta R n := by
+  apply suma_le
+  intro k _
+  by_cases hp : P k
+  · simp [hp, hPR k hp]
+  · simp [hp]
+
+theorem cuenta_le (P : Nat → Prop) (n : Nat) : cuenta P n ≤ n := by
+  induction n with
+  | zero => exact Nat.le_refl _
+  | succ n ih =>
+    unfold cuenta at ih ⊢
+    show suma _ n + _ ≤ n + 1
+    by_cases hp : P n
+    · simp only [hp, if_true]; omega
+    · simp only [hp, if_false]; omega
+
+theorem cuenta_nula (P : Nat → Prop) (n : Nat) (hP : ∀ k, ¬ P k) : cuenta P n = 0 := by
+  induction n with
+  | zero => rfl
+  | succ n ih =>
+    unfold cuenta at ih ⊢
+    show suma _ n + _ = 0
+    rw [ih]; simp [hP n]
+
+/-! ## 2. Familias y = r + 2^j·3^i·t que se mueven juntas -/
+
+/-- La órbita de y por f no está acotada por arriba. -/
+def Esc (S y : Int) : Prop := ∀ B : Nat, ∃ k, (B : Int) < fit S k y
+
+theorem esc_atras (S y : Int) (k : Nat) (he : Esc S (fit S k y)) : Esc S y := by
+  intro B
+  obtain ⟨j, hj⟩ := he B
+  exact ⟨j + k, by rw [fit_add]; exact hj⟩
+
+theorem fam_par (S r t : Int) (i j : Nat) (hr : r % 2 = 0) :
+    f S (r + 2 ^ (j + 1) * 3 ^ i * t) = 3 * r / 2 + 2 ^ j * 3 ^ (i + 1) * t := by
+  have e1 : (2 : Int) ^ (j + 1) * 3 ^ i * t = 2 * (2 ^ j * 3 ^ i * t) := by
+    rw [Int.pow_succ]; ac_rfl
+  have e2 : (2 : Int) ^ j * 3 ^ (i + 1) * t = 3 * (2 ^ j * 3 ^ i * t) := by
+    rw [Int.pow_succ]; ac_rfl
+  rw [e1, e2]
+  unfold f
+  rw [if_pos (by omega)]
+  omega
+
+theorem fam_impar (S r t : Int) (i j : Nat) (hr : r % 2 = 1) :
+    f S (r + 2 ^ (j + 1) * 3 ^ (i + 1) * t) = (2 * r + S) / 3 + 2 ^ (j + 2) * 3 ^ i * t := by
+  have e1 : (2 : Int) ^ (j + 1) * 3 ^ (i + 1) * t = 2 * (3 * (2 ^ j * 3 ^ i * t)) := by
+    rw [Int.pow_succ, Int.pow_succ]; ac_rfl
+  have e2 : (2 : Int) ^ (j + 2) * 3 ^ i * t = 2 * (2 * (2 ^ j * 3 ^ i * t)) := by
+    rw [Int.pow_succ, Int.pow_succ]; ac_rfl
+  rw [e1, e2]
+  unfold f
+  rw [if_neg (by omega)]
+  omega
+
+/-- La familia llega, sin separarse, a una en la que i = 0 o j = 0. -/
+def LlegaBorde (S r : Int) (i j : Nat) : Prop :=
+  ∃ k r' i' j', 0 < r' ∧ (i' = 0 ∨ j' = 0) ∧
+    ∀ t : Int, fit S k (r + 2 ^ j * 3 ^ i * t) = r' + 2 ^ j' * 3 ^ i' * t
+
+/-- Si nunca llega al borde, sigue unida para siempre y el potencial
+    2·r'·3^j'·2^i' - j' crece al menos 1 en cada paso. -/
+theorem paseo (S r : Int) (hS : 3 ≤ S) (hr : 0 < r) (i j : Nat)
+    (hno : ¬ LlegaBorde S r i j) (n : Nat) :
+    ∃ r' i' j', 0 < r' ∧ i' + j' = i + j ∧
+      (∀ t : Int, fit S n (r + 2 ^ j * 3 ^ i * t) = r' + 2 ^ j' * 3 ^ i' * t) ∧
+      (n : Int) + j' ≤ 2 * (r' * (3 ^ j' * 2 ^ i')) + j := by
+  induction n with
+  | zero =>
+    refine ⟨r, i, j, hr, rfl, fun t => rfl, ?_⟩
+    have : 0 ≤ r * ((3 : Int) ^ j * 2 ^ i) :=
+      Int.mul_nonneg (by omega) (Int.mul_nonneg (Int.le_of_lt (Int.pow_pos (by decide)))
+        (Int.le_of_lt (Int.pow_pos (by decide))))
+    omega
+  | succ n ih =>
+    obtain ⟨r', i', j', h0, hs, hf, hpot⟩ := ih
+    cases i' with
+    | zero => exact absurd ⟨n, r', 0, j', h0, Or.inl rfl, hf⟩ hno
+    | succ x =>
+      cases j' with
+      | zero => exact absurd ⟨n, r', x + 1, 0, h0, Or.inr rfl, hf⟩ hno
+      | succ z =>
+        have hX : (0 : Int) < 3 ^ z * 2 ^ x :=
+          Int.mul_pos (Int.pow_pos (by decide)) (Int.pow_pos (by decide))
+        by_cases he : r' % 2 = 0
+        · refine ⟨3 * r' / 2, x + 2, z, by omega, by omega, fun t => ?_, ?_⟩
+          · show f S (fit S n _) = _
+            rw [hf, fam_par S r' t (x + 1) z he]
+          · obtain ⟨q, hq⟩ : ∃ q, r' = 2 * q := ⟨r' / 2, by omega⟩
+            have e0 : 3 * r' / 2 = 3 * q := by omega
+            have e1 : r' * ((3 : Int) ^ (z + 1) * 2 ^ (x + 1)) = 2 * (6 * (q * (3 ^ z * 2 ^ x))) := by
+              rw [hq, Int.pow_succ, Int.pow_succ, show (6 : Int) = 3 * 2 from rfl]; ac_rfl
+            have e2 : 3 * r' / 2 * ((3 : Int) ^ z * 2 ^ (x + 2)) = 2 * (6 * (q * (3 ^ z * 2 ^ x))) := by
+              rw [e0, Int.pow_succ, Int.pow_succ, show (6 : Int) = 3 * 2 from rfl]; ac_rfl
+            rw [e1] at hpot
+            rw [e2]
+            omega
+        · refine ⟨(2 * r' + S) / 3, x, z + 2, by omega, by omega, fun t => ?_, ?_⟩
+          · show f S (fit S n _) = _
+            rw [hf, fam_impar S r' t x z (by omega)]
+          · have e1 : r' * ((3 : Int) ^ (z + 1) * 2 ^ (x + 1)) = (6 * r') * (3 ^ z * 2 ^ x) := by
+              rw [Int.pow_succ, Int.pow_succ, show (6 : Int) = 3 * 2 from rfl]; ac_rfl
+            have e2 : (2 * r' + S) / 3 * ((3 : Int) ^ (z + 2) * 2 ^ x)
+                = (9 * ((2 * r' + S) / 3)) * (3 ^ z * 2 ^ x) := by
+              rw [Int.pow_succ, Int.pow_succ, show (9 : Int) = 3 * 3 from rfl]; ac_rfl
+            have h9 : 6 * r' + 1 ≤ 9 * ((2 * r' + S) / 3) := by omega
+            have h10 := Int.mul_le_mul_of_nonneg_right h9 (Int.le_of_lt hX)
+            rw [Int.add_mul, Int.one_mul] at h10
+            rw [e1] at hpot
+            rw [e2]
+            omega
+
+theorem pot_cota (i j : Nat) : (3 : Int) ^ j * 2 ^ i ≤ 6 ^ (i + j) := by
+  have h1 : 3 ^ j * 2 ^ i ≤ 6 ^ j * 6 ^ i :=
+    Nat.mul_le_mul (Nat.pow_le_pow_left (by decide) j) (Nat.pow_le_pow_left (by decide) i)
+  rw [← Nat.pow_add, Nat.add_comm j i] at h1
+  have := Int.ofNat_le.mpr h1
+  rw [Int.natCast_mul, Int.natCast_pow, Int.natCast_pow, Int.natCast_pow] at this
+  exact this
+
+/-- Si nunca llega al borde, toda la familia escapa. -/
+theorem esc_sin_borde (S r : Int) (hS : 3 ≤ S) (hr : 0 < r) (i j : Nat)
+    (hno : ¬ LlegaBorde S r i j) (t : Int) (ht : 0 ≤ t) :
+    Esc S (r + 2 ^ j * 3 ^ i * t) := by
+  intro B
+  refine ⟨2 * (B * 6 ^ (i + j)) + j + 1, ?_⟩
+  obtain ⟨r', i', j', h0, hs, hf, hpot⟩ :=
+    paseo S r hS hr i j hno (2 * (B * 6 ^ (i + j)) + j + 1)
+  rw [hf]
+  have hM : (0 : Int) ≤ 2 ^ j' * 3 ^ i' * t :=
+    Int.mul_nonneg (Int.mul_nonneg (Int.le_of_lt (Int.pow_pos (by decide)))
+      (Int.le_of_lt (Int.pow_pos (by decide)))) ht
+  have hB : (B : Int) < r' := by
+    apply Int.not_le.mp
+    intro hle
+    have h1 := Int.mul_le_mul_of_nonneg_left (pot_cota i' j') (Int.le_of_lt h0)
+    have h6 : (0 : Int) ≤ 6 ^ (i + j) := Int.le_of_lt (Int.pow_pos (by decide))
+    have h2 := Int.mul_le_mul_of_nonneg_right hle h6
+    rw [hs] at h1
+    have ec : ((2 * (B * 6 ^ (i + j)) + j + 1 : Nat) : Int)
+        = 2 * ((B : Int) * 6 ^ (i + j)) + j + 1 := by
+      rw [Int.natCast_add, Int.natCast_add, Int.natCast_mul, Int.natCast_mul, Int.natCast_pow]
+      rfl
+    rw [ec] at hpot
+    omega
+  omega
+
+/-! ## 3. En cada familia escapa al menos una subclase módulo 6^H -/
+
+theorem resto_nulo (q : Nat) (A : Int)
+    (hA : ∀ w : Int, ∃ v : Nat, v < q ∧ (q : Int) ∣ w + A * v) (r : Int) (H : Nat) :
+    ∃ u : Nat, u < q ^ H ∧ (q : Int) ^ H ∣ r + A * u := by
+  induction H with
+  | zero => exact ⟨0, by simp, by simp⟩
+  | succ H ih =>
+    obtain ⟨u, hu, w, hw⟩ := ih
+    obtain ⟨v, hv, z, hz⟩ := hA w
+    refine ⟨u + q ^ H * v, ?_, z, ?_⟩
+    · have h1 : q ^ H * (v + 1) ≤ q ^ H * q := Nat.mul_le_mul_left _ hv
+      rw [Nat.mul_succ] at h1
+      rw [Nat.pow_succ]
+      omega
+    · rw [Int.natCast_add, Int.natCast_mul, Int.natCast_pow, Int.mul_add, ← Int.add_assoc, hw,
+        show A * ((q : Int) ^ H * v) = q ^ H * (A * v) by ac_rfl, ← Int.mul_add, hz,
+        Int.pow_succ]
+      ac_rfl
+
+theorem pow2_mod3 (j : Nat) : (2 : Int) ^ j % 3 = 1 ∨ (2 : Int) ^ j % 3 = 2 := by
+  induction j with
+  | zero => exact Or.inl (by decide)
+  | succ j ih => rw [Int.pow_succ]; omega
+
+theorem pow3_mod2 (i : Nat) : (3 : Int) ^ i % 2 = 1 := by
+  induction i with
+  | zero => decide
+  | succ i ih => rw [Int.pow_succ]; omega
+
+theorem resto3 (j : Nat) (w : Int) : ∃ v : Nat, v < 3 ∧ ((3 : Nat) : Int) ∣ w + 2 ^ j * v := by
+  have h1 := pow2_mod3 j
+  generalize (2 : Int) ^ j = A at h1
+  by_cases c0 : w % 3 = 0
+  · exact ⟨0, by decide, Int.dvd_of_emod_eq_zero (by omega)⟩
+  · by_cases c1 : (w + A) % 3 = 0
+    · exact ⟨1, by decide, Int.dvd_of_emod_eq_zero (by omega)⟩
+    · exact ⟨2, by decide, Int.dvd_of_emod_eq_zero (by omega)⟩
+
+theorem resto2 (i : Nat) (w : Int) : ∃ v : Nat, v < 2 ∧ ((2 : Nat) : Int) ∣ w + 3 ^ i * v := by
+  have h1 := pow3_mod2 i
+  generalize (3 : Int) ^ i = A at h1
+  by_cases c0 : w % 2 = 0
+  · exact ⟨0, by decide, Int.dvd_of_emod_eq_zero (by omega)⟩
+  · exact ⟨1, by decide, Int.dvd_of_emod_eq_zero (by omega)⟩
+
+theorem pos_factor (A m : Int) (hA : 0 < A) (hm : 0 < A * m) : 0 < m := by
+  apply Int.not_le.mp
+  intro hle
+  have := Int.mul_le_mul_of_nonneg_left hle (Int.le_of_lt hA)
+  omega
+
+/-- Un múltiplo positivo de 3^H escapa (N4). -/
+theorem esc_multiplo (S : Int) (H : Nat) (hR : RetornoEn S H) (hQ : 0 < Q S H)
+    (y : Int) (hy : 0 < y) (hd : (3 : Int) ^ H ∣ y) : Esc S y := by
+  obtain ⟨m, rfl⟩ := hd
+  have h3 : (0 : Int) < 3 ^ H := Int.pow_pos (by decide)
+  have hm : 0 < m := pos_factor _ m h3 hy
+  intro B
+  obtain ⟨k, m', h1, h2⟩ := sube_mucho S H hR hQ m hm B
+  refine ⟨k, ?_⟩
+  have := mul_pow3_ge H m' (by omega)
+  omega
+
+/-- Y un múltiplo positivo de 2^H también, tras H pasos pares. -/
+theorem esc_multiplo2 (S : Int) (H : Nat) (hR : RetornoEn S H) (hQ : 0 < Q S H)
+    (y : Int) (hy : 0 < y) (hd : (2 : Int) ^ H ∣ y) : Esc S y := by
+  obtain ⟨m, rfl⟩ := hd
+  have hm : 0 < m := pos_factor _ m (Int.pow_pos (by decide)) hy
+  apply esc_atras S _ H
+  rw [bajada]
+  exact esc_multiplo S H hR hQ _ (Int.mul_pos (Int.pow_pos (by decide)) hm)
+    (Int.dvd_mul_right _ _)
+
+/-- Q > 0 obliga a S ≥ 3. -/
+theorem S_ge_3 (S : Int) (H : Nat) (hR : RetornoEn S H) (hQ : 0 < Q S H) : 3 ≤ S := by
+  apply Int.not_lt.mp
+  intro hS
+  have hc : ∀ i, c S i ≤ 0 := by
+    intro i
+    induction i using Nat.strongRecOn with
+    | ind i ih =>
+      cases i with
+      | zero => rw [c]; omega
+      | succ i =>
+        rw [c]
+        have h1 := ih i (by omega)
+        have h2 : h S (c S i) ≤ 0 := by unfold h; omega
+        split
+        · rename_i hl
+          have := ih _ hl
+          omega
+        · omega
+  have h1 := hc (H - 1)
+  have hp : p S H ≤ 0 := by unfold p h; omega
+  have e := Int.mul_ediv_cancel' hR.2.1
+  have h2 : (0 : Int) < 2 ^ H := Int.pow_pos (by decide)
+  have := Int.mul_pos h2 hQ
+  unfold Q at this
+  omega
+
+/-- **Paso de criba.** En toda familia r + 2^j 3^i t hay un resto u < 6^H tal que
+    todos los t ≡ u (mod 6^H) escapan. -/
+theorem clase_que_escapa (S : Int) (H : Nat) (hR : RetornoEn S H) (hQ : 0 < Q S H)
+    (r : Int) (hr : 0 < r) (i j : Nat) :
+    ∃ u : Nat, u < 6 ^ H ∧ ∀ t : Nat, Esc S (r + 2 ^ j * 3 ^ i * ((u + 6 ^ H * t : Nat) : Int)) := by
+  have e6 : (6 : Int) ^ H = 3 ^ H * 2 ^ H := by rw [← Int.mul_pow]; rfl
+  by_cases hb : LlegaBorde S r i j
+  · obtain ⟨k, r', i', j', h0, hor, hf⟩ := hb
+    have hpos : ∀ x : Nat, 0 < r' + 2 ^ j' * 3 ^ i' * (x : Int) := by
+      intro x
+      have : (0 : Int) ≤ 2 ^ j' * 3 ^ i' * (x : Int) :=
+        Int.mul_nonneg (Int.mul_nonneg (Int.le_of_lt (Int.pow_pos (by decide)))
+          (Int.le_of_lt (Int.pow_pos (by decide)))) (by omega)
+      omega
+    rcases hor with e | e
+    · subst e
+      obtain ⟨u, hu, hd⟩ := resto_nulo 3 (2 ^ j') (resto3 j') r' H
+      refine ⟨u, Nat.lt_of_lt_of_le hu (Nat.pow_le_pow_left (by decide) H), fun t => ?_⟩
+      apply esc_atras S _ k
+      rw [hf]
+      refine esc_multiplo S H hR hQ _ (hpos _) ?_
+      have e : r' + 2 ^ j' * 3 ^ 0 * ((u + 6 ^ H * t : Nat) : Int)
+          = (r' + 2 ^ j' * u) + 3 ^ H * (2 ^ H * (2 ^ j' * t)) := by
+        rw [Int.pow_zero, Int.mul_one, Int.natCast_add, Int.natCast_mul, Int.natCast_pow,
+          Int.mul_add, ← Int.add_assoc]
+        congr 1
+        show (2 : Int) ^ j' * (6 ^ H * t) = _
+        rw [e6]; ac_rfl
+      rw [e]
+      exact Int.dvd_add hd (Int.dvd_mul_right _ _)
+    · subst e
+      obtain ⟨u, hu, hd⟩ := resto_nulo 2 (3 ^ i') (resto2 i') r' H
+      refine ⟨u, Nat.lt_of_lt_of_le hu (Nat.pow_le_pow_left (by decide) H), fun t => ?_⟩
+      apply esc_atras S _ k
+      rw [hf]
+      refine esc_multiplo2 S H hR hQ _ (hpos _) ?_
+      have e : r' + 2 ^ 0 * 3 ^ i' * ((u + 6 ^ H * t : Nat) : Int)
+          = (r' + 3 ^ i' * u) + 2 ^ H * (3 ^ H * (3 ^ i' * t)) := by
+        rw [Int.pow_zero, Int.one_mul, Int.natCast_add, Int.natCast_mul, Int.natCast_pow,
+          Int.mul_add, ← Int.add_assoc]
+        congr 1
+        show (3 : Int) ^ i' * (6 ^ H * t) = _
+        rw [e6]; ac_rfl
+      rw [e]
+      exact Int.dvd_add hd (Int.dvd_mul_right _ _)
+  · exact ⟨0, Nat.pow_pos (by decide), fun t =>
+      esc_sin_borde S r (S_ge_3 S H hR hQ) hr i j hb _ (by omega)⟩
+
+/-! ## 4. La criba -/
+
+/-- Entre 6^(HK) términos seguidos de r + 6^i t, a lo sumo (6^H - 1)^K no escapan. -/
+theorem criba (S : Int) (H : Nat) (hR : RetornoEn S H) (hQ : 0 < Q S H) (K : Nat) :
+    ∀ (r : Int) (i : Nat), 0 < r →
+      cuenta (fun t => ¬ Esc S (r + 6 ^ i * (t : Int))) ((6 ^ H) ^ K) ≤ (6 ^ H - 1) ^ K := by
+  induction K with
+  | zero => intro r i _; exact cuenta_le _ _
+  | succ K ih =>
+    intro r i hr
+    have hD : 0 < 6 ^ H := Nat.pow_pos (by decide)
+    have e6 : ∀ x : Nat, (6 : Int) ^ x = 2 ^ x * 3 ^ x := by
+      intro x; rw [← Int.mul_pow]; rfl
+    obtain ⟨u, hu, hesc⟩ := clase_que_escapa S H hR hQ r hr i i
+    rw [Nat.pow_succ, Nat.mul_comm ((6 ^ H) ^ K)]
+    rw [cuenta_restos]
+    have h1 := (suma_con_cero
+      (fun v => cuenta (fun t => ¬ Esc S (r + 6 ^ i * ((v + 6 ^ H * t : Nat) : Int)))
+        ((6 ^ H) ^ K)) ((6 ^ H - 1) ^ K) (6 ^ H) (fun v _ => ?_)).2 ⟨u, hu, ?_⟩
+    · have e : 6 ^ H * (6 ^ H - 1) ^ K = (6 ^ H - 1) ^ (K + 1) + (6 ^ H - 1) ^ K := by
+        obtain ⟨d, hd⟩ : ∃ d, 6 ^ H = d + 1 := ⟨6 ^ H - 1, by omega⟩
+        rw [hd, Nat.add_sub_cancel, Nat.succ_mul, Nat.pow_succ, Nat.mul_comm d]
+      rw [e] at h1
+      exact Nat.le_of_add_le_add_right h1
+    · have h2 := ih (r + 6 ^ i * (v : Int)) (i + H) (by
+        have : (0 : Int) ≤ 6 ^ i * (v : Int) :=
+          Int.mul_nonneg (Int.le_of_lt (Int.pow_pos (by decide))) (by omega)
+        omega)
+      have e : ∀ t : Nat, r + 6 ^ i * ((v + 6 ^ H * t : Nat) : Int)
+          = r + 6 ^ i * (v : Int) + 6 ^ (i + H) * (t : Int) := by
+        intro t
+        rw [Int.natCast_add, Int.natCast_mul, Int.natCast_pow, Int.mul_add, Int.pow_add,
+          ← Int.add_assoc, ← Int.mul_assoc]
+        rfl
+      refine Nat.le_trans (cuenta_mono _ _ _ (fun t ht => ?_)) h2
+      rw [e t] at ht
+      exact ht
+    · refine cuenta_nula (fun t => ¬ Esc S (r + 6 ^ i * ((u + 6 ^ H * t : Nat) : Int))) _ ?_
+      intro t hn
+      apply hn
+      rw [e6]
+      exact hesc t
+
+/-- Las semillas y = x + 1 que no escapan, contadas hasta cualquier X. -/
+theorem criba_X (S : Int) (H : Nat) (hR : RetornoEn S H) (hQ : 0 < Q S H) (K q : Nat) :
+    cuenta (fun x => ¬ Esc S ((x : Int) + 1)) ((6 ^ H) ^ K * q) ≤ q * (6 ^ H - 1) ^ K := by
+  induction q with
+  | zero => exact Nat.le_of_eq (by rw [Nat.mul_zero, Nat.zero_mul]; rfl)
+  | succ q ih =>
+    rw [Nat.mul_succ, cuenta_add, Nat.succ_mul]
+    apply Nat.add_le_add ih
+    have h1 := criba S H hR hQ K (((6 ^ H) ^ K * q : Nat) + 1 : Int) 0 (by omega)
+    refine Nat.le_trans (cuenta_mono _ _ _ (fun t ht => ?_)) h1
+    intro he
+    apply ht
+    have e : (((6 ^ H) ^ K * q : Nat) + 1 : Int) + 6 ^ 0 * (t : Int)
+        = (((6 ^ H) ^ K * q + t : Nat) : Int) + 1 := by
+      rw [Int.pow_zero]; omega
+    rw [e] at he
+    exact he
+
+/-- (1 + 1/d)^K supera cualquier constante. -/
+theorem bernoulli (d K : Nat) : (d + K) * d ^ K ≤ d * (d + 1) ^ K := by
+  induction K with
+  | zero => simp
+  | succ K ih =>
+    have h1 := Nat.mul_le_mul_right (d + 1) ih
+    have e1 : d * (d + 1) ^ K * (d + 1) = d * (d + 1) ^ (K + 1) := by
+      rw [Nat.pow_succ, Nat.mul_assoc]
+    have e2 : (d + K) * d ^ K * (d + 1) = (d + K) * d ^ (K + 1) + (d + K) * d ^ K := by
+      rw [Nat.mul_succ, Nat.pow_succ, Nat.mul_assoc]
+    have e3 : (d + (K + 1)) * d ^ (K + 1) = (d + K) * d ^ (K + 1) + d * d ^ K := by
+      rw [← Nat.add_assoc, Nat.succ_mul, Nat.pow_succ, Nat.mul_comm d]
+    have h2 : d * d ^ K ≤ (d + K) * d ^ K := Nat.mul_le_mul_right _ (by omega)
+    omega
+
+theorem densidad_y (S : Int) (H : Nat) (hR : RetornoEn S H) (hQ : 0 < Q S H) :
+    DensidadCero (fun x => ¬ Esc S ((x : Int) + 1)) := by
+  intro m
+  obtain ⟨d, hd⟩ : ∃ d, 6 ^ H = d + 1 :=
+    ⟨6 ^ H - 1, by have : 0 < 6 ^ H := Nat.pow_pos (by decide)
+                   omega⟩
+  have hd0 : 0 < d := by
+    have h1 : 6 ^ 1 ≤ 6 ^ H := Nat.pow_le_pow_right (by decide) hR.1
+    omega
+  -- K con (1 + 2m) d^K ≤ (d+1)^K
+  have hK : (1 + 2 * m) * d ^ (d * (2 * m)) ≤ (d + 1) ^ (d * (2 * m)) := by
+    have h1 := bernoulli d (d * (2 * m))
+    have e : (d + d * (2 * m)) * d ^ (d * (2 * m)) = d * ((1 + 2 * m) * d ^ (d * (2 * m))) := by
+      have e2 : d + d * (2 * m) = d * (1 + 2 * m) := by rw [Nat.mul_add, Nat.mul_one]
+      rw [e2, Nat.mul_assoc]
+    rw [e] at h1
+    exact Nat.le_of_mul_le_mul_left h1 hd0
+  generalize d * (2 * m) = K at hK
+  refine ⟨(d + 1) ^ K, fun X hX => ?_⟩
+  have hN : 0 < (d + 1) ^ K := Nat.pow_pos (by omega)
+  have h2 := criba_X S H hR hQ K (X / (d + 1) ^ K + 1)
+  rw [hd, Nat.add_sub_cancel] at h2
+  generalize (d + 1) ^ K = N at *
+  generalize d ^ K = z at *
+  have h3 : X ≤ N * (X / N + 1) := by
+    have := Nat.div_add_mod X N
+    have := Nat.mod_lt X hN
+    rw [Nat.mul_succ]; omega
+  have h4 : cuenta (fun x => ¬ Esc S ((x : Int) + 1)) X
+      ≤ cuenta (fun x => ¬ Esc S ((x : Int) + 1)) (N * (X / N + 1)) := by
+    obtain ⟨w, hw⟩ := Nat.exists_eq_add_of_le h3
+    rw [hw, cuenta_add]; omega
+  have h5 : 1 ≤ X / N := (Nat.le_div_iff_mul_le hN).mpr (by omega)
+  have h6 : cuenta (fun x => ¬ Esc S ((x : Int) + 1)) X ≤ (2 * (X / N)) * z :=
+    Nat.le_trans h4 (Nat.le_trans h2 (Nat.mul_le_mul_right _ (by omega)))
+  have h7 : 2 * m * z ≤ N := by
+    refine Nat.le_trans (Nat.mul_le_mul_right _ (by omega)) hK
+  calc m * cuenta (fun x => ¬ Esc S ((x : Int) + 1)) X
+      ≤ m * ((2 * (X / N)) * z) := Nat.mul_le_mul_left _ h6
+    _ = (X / N) * (2 * m * z) := by ac_rfl
+    _ ≤ (X / N) * N := Nat.mul_le_mul_left _ h7
+    _ ≤ X := Nat.div_mul_le_self X N
+
+/-! ## 5. Teoremas finales sobre g_ab -/
+
+theorem tiende_de_esc (a b n : Nat) (he : Esc (2 * a + 3 * b - 1) ((n : Int) + 2 * a - 1)) :
+    TiendeInf (fun k => git a b k n) := by
+  have h1 := tiende_de_no_acotada (g a b) n (fun B => by
+    obtain ⟨k, hk⟩ := he (B + 2 * a)
+    refine ⟨k, ?_⟩
+    rw [puente_iter] at hk
+    rw [← git_orb]
+    omega)
+  intro B
+  obtain ⟨K, hK⟩ := h1 B
+  exact ⟨K, fun k hk => by show B < git a b k n; rw [git_orb]; exact hK k hk⟩
+
+/-- **Teorema N6 (escape de densidad uno).** Si s = 2a + 3b tiene retorno con Q > 0,
+    casi todo n (densidad natural uno) tiene órbita que tiende a infinito. -/
+theorem escape_densidad_uno (a b H : Nat)
+    (hR : RetornoEn (2 * a + 3 * b - 1) H) (hQ : 0 < Q (2 * a + 3 * b - 1) H) :
+    DensidadUno (fun n => TiendeInf (fun k => git a b k n)) := by
+  intro m
+  obtain ⟨X0, hX0⟩ := densidad_y _ H hR hQ (2 * m)
+  refine ⟨X0 + 4 * m + 2 * a, fun X hX => ?_⟩
+  have h1 := hX0 (2 * a + X) (by omega)
+  rw [cuenta_add] at h1
+  have h2 : cuenta (fun n => ¬ TiendeInf (fun k => git a b k n)) X
+      ≤ 2 + cuenta (fun x => ¬ Esc (2 * a + 3 * b - 1) (((2 * a + x : Nat) : Int) + 1)) X := by
+    have h3 : cuenta (fun n => ¬ TiendeInf (fun k => git a b k n)) X
+        ≤ cuenta (fun n => ¬ TiendeInf (fun k => git a b k n)) (2 + X) := by
+      rw [Nat.add_comm, cuenta_add]; omega
+    rw [cuenta_add] at h3
+    have h4 := cuenta_le (fun n => ¬ TiendeInf (fun k => git a b k n)) 2
+    have h5 := cuenta_mono (fun x => ¬ TiendeInf (fun k => git a b k (2 + x)))
+      (fun x => ¬ Esc (2 * a + 3 * b - 1) (((2 * a + x : Nat) : Int) + 1)) X
+      (fun x hx he => hx (tiende_de_esc a b (2 + x) (by
+        have e : ((2 + x : Nat) : Int) + 2 * a - 1 = ((2 * a + x : Nat) : Int) + 1 := by omega
+        rw [e]; exact he)))
+    omega
+  have h6 := Nat.mul_le_mul_left (2 * m) h2
+  rw [Nat.mul_add] at h6
+  rw [Nat.mul_add] at h1
+  have e : 2 * m * cuenta (fun n => ¬ TiendeInf (fun k => git a b k n)) X
+      = 2 * (m * cuenta (fun n => ¬ TiendeInf (fun k => git a b k n)) X) := Nat.mul_assoc _ _ _
+  show m * cuenta (fun n => ¬ TiendeInf (fun k => git a b k n)) X ≤ X
+  omega
+
+/-- Las semillas que acaban en un ciclo tienen entonces densidad cero. -/
+theorem ciclos_densidad_cero (a b H : Nat)
+    (hR : RetornoEn (2 * a + 3 * b - 1) H) (hQ : 0 < Q (2 * a + 3 * b - 1) H) :
+    DensidadCero (fun n => AcabaEnCiclo (g a b) n) := by
+  intro m
+  obtain ⟨X0, h1⟩ := escape_densidad_uno a b H hR hQ m
+  refine ⟨X0, fun X hX => Nat.le_trans (Nat.mul_le_mul_left _ (cuenta_mono _ _ _ ?_)) (h1 X hX)⟩
+  intro n hc ht
+  refine no_tiende_de_ciclo _ n hc (fun B => ?_)
+  obtain ⟨K, hK⟩ := ht B
+  exact ⟨K, fun k hk => by rw [← git_orb]; exact hK k hk⟩
+
+/-- **Ley cero-uno.** Para (a, b) ≠ (0, 0): o toda órbita acaba en un ciclo, o
+    casi toda órbita (densidad uno) tiende a infinito. El segundo caso es
+    exactamente el retorno con Q > 0. -/
+theorem ley_cero_uno (a b : Nat) (h0 : ¬ (a = 0 ∧ b = 0)) :
+    ((∃ H, RetornoEn (2 * a + 3 * b - 1) H ∧ 0 < Q (2 * a + 3 * b - 1) H) ∧
+        DensidadUno (fun n => TiendeInf (fun k => git a b k n))) ∨
+    ((¬ ∃ H, RetornoEn (2 * a + 3 * b - 1) H ∧ 0 < Q (2 * a + 3 * b - 1) H) ∧
+        ∀ n, AcabaEnCiclo (g a b) n) := by
+  by_cases hr : ∃ H, RetornoEn (2 * a + 3 * b - 1) H ∧ 0 < Q (2 * a + 3 * b - 1) H
+  · obtain ⟨H, hR, hQ⟩ := hr
+    exact Or.inl ⟨⟨H, hR, hQ⟩, escape_densidad_uno a b H hR hQ⟩
+  · exact Or.inr ⟨hr, todo_ciclos a b h0 hr⟩
+
+end GAB6
+
+namespace GAB7
+open GAB4 GAB5 GAB6
+
+/-! ## 1. Cota de altura del retorno -/
+
+/-- Crecimiento de c_j por debajo del retorno: 3^i (2c_j + S) ≤ 5^i S, j ≤ i < H. -/
+theorem crecimiento_hasta (S : Int) (hS : 0 ≤ S) (H : Nat)
+    (hnr : ∀ i, 1 ≤ i → i < H → ¬ (2 : Int) ^ i ∣ p S i) (i : Nat) (hi : i < H) :
+    ∀ j, j ≤ i → 3 ^ i * (2 * c S j + S) ≤ 5 ^ i * S := by
+  induction i with
+  | zero =>
+    intro j hj
+    have : j = 0 := by omega
+    subst this
+    have e0 : c S 0 = 0 := by rw [c]
+    rw [e0]; simp
+  | succ i ih =>
+    have ih := ih (by omega)
+    have h5 : 0 ≤ (5 : Int) ^ i * S := Int.mul_nonneg (Int.le_of_lt (Int.pow_pos (by decide))) hS
+    have e5 : (5 : Int) ^ (i + 1) * S = 5 * (5 ^ i * S) := by rw [Int.pow_succ]; ac_rfl
+    have h3 : (0 : Int) ≤ 3 ^ i := Int.le_of_lt (Int.pow_pos (by decide))
+    have e3 : ∀ z : Int, (3 : Int) ^ (i + 1) * z = 3 * (3 ^ i * z) := by
+      intro z; rw [Int.pow_succ]; ac_rfl
+    intro j hj
+    rw [e3, e5]
+    by_cases hj2 : j ≤ i
+    · have := ih j hj2
+      omega
+    · have : j = i + 1 := by omega
+      subst this
+      obtain ⟨l, u, hl, _, _, hc⟩ := paso_rec S i (hnr (i + 1) (by omega) hi)
+      have a1 := ih i (Nat.le_refl _)
+      have a2 := ih l (by omega)
+      have hp : p S (i + 1) = (2 * c S i + S) / 3 := rfl
+      have a3 : 3 * (2 * c S (i + 1) + S) ≤ 2 * (2 * c S i + S) + 3 * (2 * c S l + S) := by
+        rw [hc, hp]; omega
+      have a4 := Int.mul_le_mul_of_nonneg_left a3 h3
+      have b1 : (3 : Int) ^ i * (3 * (2 * c S (i + 1) + S)) = 3 * (3 ^ i * (2 * c S (i + 1) + S)) := by
+        ac_rfl
+      have b2 : (3 : Int) ^ i * (2 * (2 * c S i + S) + 3 * (2 * c S l + S))
+          = 2 * (3 ^ i * (2 * c S i + S)) + 3 * (3 ^ i * (2 * c S l + S)) := by
+        rw [Int.mul_add]
+        congr 1 <;> ac_rfl
+      rw [b1, b2] at a4
+      omega
+
+/-- **Cota de altura.** Un retorno en H con Q > 0 cumple 5·6^H ≤ 5^H·S,
+    es decir, 5·(6/5)^H ≤ S = s - 1. -/
+theorem cota_altura (S : Int) (H : Nat) (hR : RetornoEn S H) (hQ : 0 < Q S H) :
+    5 * 6 ^ H ≤ 5 ^ H * S := by
+  have hS := S_ge_3 S H hR hQ
+  obtain ⟨h1, hd, hnr⟩ := hR
+  have e := Int.mul_ediv_cancel' hd
+  have h2 : (0 : Int) < 2 ^ H := Int.pow_pos (by decide)
+  have hge : (2 : Int) ^ H ≤ p S H := by
+    have hq1 : 1 ≤ Q S H := hQ
+    have := Int.mul_le_mul_of_nonneg_left hq1 (Int.le_of_lt h2)
+    unfold Q at this
+    omega
+  cases H with
+  | zero => omega
+  | succ i =>
+    have a1 := crecimiento_hasta S (by omega) (i + 1) hnr i (by omega) i (Nat.le_refl _)
+    have hp : p S (i + 1) = (2 * c S i + S) / 3 := rfl
+    have a2 : 3 * (2 : Int) ^ (i + 1) ≤ 2 * c S i + S := by omega
+    have a3 := Int.mul_le_mul_of_nonneg_left a2 (show (0 : Int) ≤ 3 ^ i from Int.le_of_lt (Int.pow_pos (by decide)))
+    have e6 : (6 : Int) ^ (i + 1) = 3 ^ i * (3 * 2 ^ (i + 1)) := by
+      have : (6 : Int) ^ (i + 1) = 3 ^ (i + 1) * 2 ^ (i + 1) := by rw [← Int.mul_pow]; rfl
+      rw [this, Int.pow_succ (3 : Int) i]; ac_rfl
+    have e5 : (5 : Int) ^ (i + 1) * S = 5 * (5 ^ i * S) := by rw [Int.pow_succ]; ac_rfl
+    rw [e6, e5]
+    omega
+
+/-- Si la cota falla en i, falla en todo H ≥ i. -/
+theorem cota_sigue (S : Int) (i d : Nat) (hf : 5 ^ i * S < 5 * 6 ^ i) :
+    5 ^ (i + d) * S < 5 * 6 ^ (i + d) := by
+  induction d with
+  | zero => exact hf
+  | succ d ih =>
+    have h6 : (0 : Int) < 6 ^ (i + d) := Int.pow_pos (by decide)
+    have e5 : (5 : Int) ^ (i + (d + 1)) * S = 5 * (5 ^ (i + d) * S) := by
+      rw [← Nat.add_assoc, Int.pow_succ]; ac_rfl
+    have e6 : (6 : Int) ^ (i + (d + 1)) = 6 * 6 ^ (i + d) := by
+      rw [← Nat.add_assoc, Int.pow_succ]; ac_rfl
+    rw [e5, e6]; omega
+
+/-- Cota burda, solo para garantizar que la búsqueda termina. -/
+theorem altura_lt (S : Int) (H : Nat) (hR : RetornoEn S H) (hQ : 0 < Q S H) :
+    H < 4 * S.toNat := by
+  have hS := S_ge_3 S H hR hQ
+  apply Nat.not_le.mp
+  intro hle
+  have h1 := cota_altura S H hR hQ
+  have h2 := Int.ofNat_le.mpr (seis_cinco S.toNat H hle)
+  rw [Int.natCast_mul, Int.natCast_pow, Int.natCast_pow, Int.toNat_of_nonneg (by omega),
+    Int.mul_comm] at h2
+  have h3 : (0 : Int) < 6 ^ H := Int.pow_pos (by decide)
+  have h4 : (5 : Int) ^ H * S ≤ 6 ^ H := h2
+  omega
+
+/-! ## 2. El algoritmo -/
+
+/-- Búsqueda del retorno. `l` guarda c_{i-1}, …, c_0. Para en el primer i con
+    2^i ∣ p_i (y mira si p_i > 0), o cuando 5·6^i > 5^i·S. -/
+def busca (S : Int) : Nat → Nat → List Int → Bool
+  | 0, _, _ => false
+  | k + 1, i, l =>
+    let q := h S (l.getD 0 0)
+    if q % 2 ^ i = 0 then decide (0 < q)
+    else if 5 ^ i * S < 5 * 6 ^ i then false
+    else busca S k (i + 1) ((q + l.getD (i - 1 - v2 q.natAbs) 0) :: l)
+
+/-- `escapa a b` decide si s = 2a + 3b tiene retorno con Q > 0. -/
+def escapa (a b : Nat) : Bool :=
+  let S : Int := 2 * a + 3 * b - 1
+  busca S (4 * S.toNat) 1 [0]
+
+theorem busca_ok (S : Int) (k : Nat) : ∀ (i : Nat) (l : List Int), 1 ≤ i →
+    (∀ j, j < i → l.getD (i - 1 - j) 0 = c S j) →
+    (∀ j, 1 ≤ j → j < i → ¬ (2 : Int) ^ j ∣ p S j) →
+    (∀ H, RetornoEn S H → 0 < Q S H → H < i + k) →
+    (busca S k i l = true ↔ ∃ H, RetornoEn S H ∧ 0 < Q S H) := by
+  induction k with
+  | zero =>
+    intro i l _ _ hnr hb
+    constructor
+    · intro hf; exact absurd hf (by simp [busca])
+    · rintro ⟨H, hR, hQ⟩
+      exact absurd hR.2.1 (hnr H hR.1 (hb H hR hQ))
+  | succ k ih =>
+    intro i l hi hl hnr hb
+    have hq : h S (l.getD 0 0) = p S i := by
+      have := hl (i - 1) (by omega)
+      rw [show i - 1 - (i - 1) = 0 by omega] at this
+      rw [this]; rfl
+    unfold busca
+    simp only [hq]
+    have h2 : (0 : Int) < 2 ^ i := Int.pow_pos (by decide)
+    by_cases hd : p S i % 2 ^ i = 0
+    · rw [if_pos hd]
+      have hdv : (2 : Int) ^ i ∣ p S i := Int.dvd_of_emod_eq_zero hd
+      have hR : RetornoEn S i := ⟨hi, hdv, hnr⟩
+      have e : 2 ^ i * Q S i = p S i := Int.mul_ediv_cancel' hdv
+      constructor
+      · intro hp
+        have hp : 0 < p S i := by simpa using hp
+        exact ⟨i, hR, pos_factor _ _ h2 (by omega)⟩
+      · rintro ⟨H, hRH, hQH⟩
+        have hHi : H = i := by
+          rcases Nat.lt_trichotomy H i with hlt | heq | hgt
+          · exact absurd hRH.2.1 (hnr H hRH.1 hlt)
+          · exact heq
+          · exact absurd hdv (hRH.2.2 i hi hgt)
+        subst hHi
+        have := Int.mul_pos h2 hQH
+        have hp : 0 < p S H := by omega
+        simpa using hp
+    · rw [if_neg hd]
+      have hnd : ¬ (2 : Int) ^ i ∣ p S i := fun hdv => hd (Int.emod_eq_zero_of_dvd hdv)
+      have hnr' : ∀ j, 1 ≤ j → j < i + 1 → ¬ (2 : Int) ^ j ∣ p S j := by
+        intro j h1 hj
+        by_cases e : j = i
+        · rw [e]; exact hnd
+        · exact hnr j h1 (by omega)
+      by_cases hs : 5 ^ i * S < 5 * 6 ^ i
+      · rw [if_pos hs]
+        constructor
+        · intro hf; exact absurd hf (by simp)
+        · rintro ⟨H, hR, hQ⟩
+          have hge : i ≤ H := by
+            apply Nat.not_lt.mp
+            intro hlt
+            exact hnr H hR.1 hlt hR.2.1
+          obtain ⟨d, rfl⟩ := Nat.exists_eq_add_of_le hge
+          have a1 := cota_sigue S i d hs
+          have a2 := cota_altura S _ hR hQ
+          omega
+      · rw [if_neg hs]
+        apply ih (i + 1) _ (by omega) _ hnr' (fun H hR hQ => by have := hb H hR hQ; omega)
+        intro j hj
+        by_cases e : j = i
+        · subst e
+          rw [show j + 1 - 1 - j = 0 by omega]
+          obtain ⟨x, rfl⟩ : ∃ x, j = x + 1 := ⟨j - 1, by omega⟩
+          have h0 : p S (x + 1) ≠ 0 := fun e => hnd (by rw [e]; exact Int.dvd_zero _)
+          obtain ⟨u, hu, _⟩ := v2_int _ h0
+          have hlt : v2 (p S (x + 1)).natAbs < x + 1 := by
+            apply Nat.not_le.mp
+            intro hle
+            obtain ⟨d, hd'⟩ := Nat.exists_eq_add_of_le hle
+            apply hnd
+            refine ⟨2 ^ d * u, ?_⟩
+            rw [← Int.mul_assoc, ← Int.pow_add, ← hd']
+            exact hu
+          have hc : c S (x + 1) = p S (x + 1) + c S (v2 (p S (x + 1)).natAbs) := by
+            have hp : p S (x + 1) = h S (c S x) := rfl
+            rw [hp] at hlt ⊢
+            rw [c, dif_pos hlt]
+          rw [hc, ← hl _ hlt]
+          rfl
+        · rw [show i + 1 - 1 - j = (i - 1 - j) + 1 by omega]
+          exact hl j (by omega)
+
+/-- **Corrección del algoritmo.** -/
+theorem escapa_ok (a b : Nat) : escapa a b = true ↔
+    ∃ H, RetornoEn (2 * a + 3 * b - 1) H ∧ 0 < Q (2 * a + 3 * b - 1) H := by
+  unfold escapa
+  apply busca_ok
+  · omega
+  · intro j hj
+    have : j = 0 := by omega
+    subst this
+    rw [c]; rfl
+  · intro j h1 h2; omega
+  · intro H hR hQ
+    have := altura_lt _ H hR hQ
+    omega
+
+/-! ## 3. Clasificación decidible -/
+
+/-- **Teorema N7.** Para (a, b) ≠ (0, 0), el cálculo finito `escapa a b` decide:
+    si da `true`, casi toda órbita tiende a infinito; si da `false`, toda órbita
+    acaba en un ciclo. -/
+theorem clasificacion_decidible (a b : Nat) (h0 : ¬ (a = 0 ∧ b = 0)) :
+    (escapa a b = true → DensidadUno (fun n => TiendeInf (fun k => git a b k n))) ∧
+    (escapa a b = false → ∀ n, AcabaEnCiclo (g a b) n) := by
+  constructor
+  · intro he
+    obtain ⟨H, hR, hQ⟩ := (escapa_ok a b).mp he
+    exact escape_densidad_uno a b H hR hQ
+  · intro he
+    apply todo_ciclos a b h0
+    intro hr
+    rw [(escapa_ok a b).mpr hr] at he
+    exact absurd he (by decide)
+
+/-- La existencia de alguna órbita divergente es decidible, con `escapa`. -/
+theorem escapa_iff_diverge (a b : Nat) (h0 : ¬ (a = 0 ∧ b = 0)) :
+    escapa a b = true ↔ ∃ n, TiendeInf (fun k => git a b k n) :=
+  (escapa_ok a b).trans (clasificacion a b h0).symm
+
+/-! ## 4. Cota explícita de las excepciones -/
+
+/-- Si X + 2a ≤ 6^(HK), a lo sumo (6^H - 1)^K + 2 semillas n < X no tienden a infinito. -/
+theorem excepciones (a b H K X : Nat)
+    (hR : RetornoEn (2 * a + 3 * b - 1) H) (hQ : 0 < Q (2 * a + 3 * b - 1) H)
+    (hX : X + 2 * a ≤ (6 ^ H) ^ K) :
+    cuenta (fun n => ¬ TiendeInf (fun k => git a b k n)) X ≤ (6 ^ H - 1) ^ K + 2 := by
+  have h1 := criba_X _ H hR hQ K 1
+  rw [Nat.mul_one, Nat.one_mul] at h1
+  obtain ⟨w, hw⟩ := Nat.exists_eq_add_of_le hX
+  rw [show (6 ^ H) ^ K = 2 * a + (X + w) by omega, cuenta_add, cuenta_add] at h1
+  have h3 : cuenta (fun n => ¬ TiendeInf (fun k => git a b k n)) X
+      ≤ cuenta (fun n => ¬ TiendeInf (fun k => git a b k n)) (2 + X) := by
+    rw [Nat.add_comm, cuenta_add]; omega
+  rw [cuenta_add] at h3
+  have h4 := cuenta_le (fun n => ¬ TiendeInf (fun k => git a b k n)) 2
+  have h5 := cuenta_mono (fun x => ¬ TiendeInf (fun k => git a b k (2 + x)))
+    (fun x => ¬ Esc (2 * a + 3 * b - 1) (((2 * a + x : Nat) : Int) + 1)) X
+    (fun x hx he => hx (tiende_de_esc a b (2 + x) (by
+      have e : ((2 + x : Nat) : Int) + 2 * a - 1 = ((2 * a + x : Nat) : Int) + 1 := by omega
+      rw [e]; exact he)))
+  omega
+
+end GAB7
+
+namespace GAB8
+open GAB4 GAB5 GAB6 GAB7
+
+theorem pow_div (x d : Nat) : (2 : Int) ^ x ∣ 2 ^ (x + d) := ⟨2 ^ d, Int.pow_add 2 x d⟩
+
+/-! ## 1. La ronda -/
+
+/-- **Lema de la ronda.** Con retorno en H, r > 0 y j ≥ H, si 2^H no divide a r,
+    un mismo número k de pasos lleva r + 2^j 3^(i+1) t a r' + 2^(j+1) 3^i t para
+    todo t. -/
+theorem ronda (S : Int) (H : Nat) (hR : RetornoEn S H) (hS : 3 ≤ S)
+    (r : Int) (hr : 0 < r) (i j : Nat) (hj : H ≤ j) (hnd : ¬ (2 : Int) ^ H ∣ r) :
+    ∃ k r', 0 < r' ∧
+      ∀ t : Int, fit S k (r + 2 ^ j * 3 ^ (i + 1) * t) = r' + 2 ^ (j + 1) * 3 ^ i * t := by
+  obtain ⟨u, hu, ho⟩ := v2_int r (by omega)
+  generalize v2 r.natAbs = v at hu
+  have hv : v < H := by
+    apply Nat.not_le.mp
+    intro hle
+    obtain ⟨d, rfl⟩ := Nat.exists_eq_add_of_le hle
+    exact hnd (by rw [hu]; exact Int.dvd_trans (pow_div H d) (Int.dvd_mul_right _ _))
+  obtain ⟨k, hk⟩ := copia S H hR.2.2 v hv
+  obtain ⟨d, rfl⟩ : ∃ d, j = v + (d + 1) := ⟨j - v - 1, by omega⟩
+  have hc0 := c_nonneg S (by omega) v
+  refine ⟨1 + (k + v), (2 * (c S v + r) + S) / 3, by omega, fun t => ?_⟩
+  -- toda la familia es 2^v por un impar
+  have e1 : r + 2 ^ (v + (d + 1)) * 3 ^ (i + 1) * t
+      = 2 ^ v * (u + 2 ^ (d + 1) * (3 ^ (i + 1) * t)) := by
+    rw [Int.mul_add, ← hu, Int.pow_add]; ac_rfl
+  have hodd : (u + 2 ^ (d + 1) * (3 ^ (i + 1) * t)) % 2 = 1 := by
+    have := pow2_par d (3 ^ (i + 1) * t)
+    omega
+  rw [fit_add, fit_add, e1, bajada, hk _ hodd, ← e1]
+  -- el valor alcanzado es impar
+  have hw : (c S v + r) % 2 = 1 := by
+    cases v with
+    | zero =>
+      have e0 : c S 0 = 0 := by rw [c]
+      rw [Int.pow_zero, Int.one_mul] at hu
+      omega
+    | succ v =>
+      have := c_impar S H hR.2.2 (v + 1) (by omega) hv
+      have := pow2_par v u
+      omega
+  show f S (c S v + (r + 2 ^ (v + (d + 1)) * 3 ^ (i + 1) * t)) = _
+  rw [← Int.add_assoc]
+  exact fam_impar S (c S v + r) t i (v + d) hw
+
+/-- Tras i rondas, la familia entera ha escapado o ha llegado a i = 0. -/
+theorem rondas (S : Int) (H : Nat) (hR : RetornoEn S H) (hQ : 0 < Q S H) (i : Nat) :
+    ∀ (r : Int) (j : Nat), 0 < r → H ≤ j →
+      (∀ t : Nat, Esc S (r + 2 ^ j * 3 ^ i * (t : Int))) ∨
+      (∃ k r' j', 0 < r' ∧ ∀ t : Int, fit S k (r + 2 ^ j * 3 ^ i * t) = r' + 2 ^ j' * t) := by
+  induction i with
+  | zero =>
+    intro r j hr _
+    exact Or.inr ⟨0, r, j, hr, fun t => by
+      show r + 2 ^ j * 3 ^ 0 * t = _
+      rw [Int.pow_zero, Int.mul_one]⟩
+  | succ i ih =>
+    intro r j hr hj
+    by_cases hd : (2 : Int) ^ H ∣ r
+    · left
+      intro t
+      apply esc_multiplo2 S H hR hQ
+      · have : (0 : Int) ≤ 2 ^ j * 3 ^ (i + 1) * (t : Int) :=
+          Int.mul_nonneg (Int.mul_nonneg (Int.le_of_lt (Int.pow_pos (by decide)))
+            (Int.le_of_lt (Int.pow_pos (by decide)))) (by omega)
+        omega
+      · obtain ⟨d, rfl⟩ := Nat.exists_eq_add_of_le hj
+        refine Int.dvd_add hd ?_
+        rw [Int.mul_assoc]
+        exact Int.dvd_trans (pow_div H d) (Int.dvd_mul_right _ _)
+    · obtain ⟨k, r', hr', hf⟩ := ronda S H hR (S_ge_3 S H hR hQ) r hr i j hj hd
+      rcases ih r' (j + 1) hr' (by omega) with h1 | ⟨k2, r2, j2, hr2, hf2⟩
+      · left
+        intro t
+        apply esc_atras S _ k
+        rw [hf]
+        exact h1 t
+      · right
+        exact ⟨k2 + k, r2, j2, hr2, fun t => by rw [fit_add, hf, hf2]⟩
+
+/-- **Paso de criba con 3^H.** Con j ≥ H, en toda familia hay un resto u < 3^H
+    tal que todos los t ≡ u (mod 3^H) escapan. -/
+theorem clase_que_escapa_3 (S : Int) (H : Nat) (hR : RetornoEn S H) (hQ : 0 < Q S H)
+    (r : Int) (hr : 0 < r) (i j : Nat) (hj : H ≤ j) :
+    ∃ u : Nat, u < 3 ^ H ∧
+      ∀ t : Nat, Esc S (r + 2 ^ j * 3 ^ i * ((u + 3 ^ H * t : Nat) : Int)) := by
+  rcases rondas S H hR hQ i r j hr hj with h1 | ⟨k, r', j', h0, hf⟩
+  · exact ⟨0, Nat.pow_pos (by decide), fun t => h1 _⟩
+  · obtain ⟨u, hu, hd⟩ := resto_nulo 3 (2 ^ j') (resto3 j') r' H
+    refine ⟨u, hu, fun t => ?_⟩
+    apply esc_atras S _ k
+    rw [hf]
+    apply esc_multiplo S H hR hQ
+    · have : (0 : Int) ≤ 2 ^ j' * ((u + 3 ^ H * t : Nat) : Int) :=
+        Int.mul_nonneg (Int.le_of_lt (Int.pow_pos (by decide))) (by omega)
+      omega
+    · have e : r' + 2 ^ j' * ((u + 3 ^ H * t : Nat) : Int)
+          = (r' + 2 ^ j' * u) + 3 ^ H * (2 ^ j' * t) := by
+        rw [Int.natCast_add, Int.natCast_mul, Int.natCast_pow, Int.mul_add, ← Int.add_assoc]
+        congr 1
+        show (2 : Int) ^ j' * (3 ^ H * t) = _
+        ac_rfl
+      rw [e]
+      exact Int.dvd_add hd (Int.dvd_mul_right _ _)
+
+/-! ## 2. La criba con 3^H -/
+
+/-- Entre 3^(HK) términos seguidos de r + 2^H 3^i t, a lo sumo (3^H - 1)^K no escapan. -/
+theorem criba_3 (S : Int) (H : Nat) (hR : RetornoEn S H) (hQ : 0 < Q S H) (K : Nat) :
+    ∀ (r : Int) (i : Nat), 0 < r →
+      cuenta (fun t => ¬ Esc S (r + 2 ^ H * 3 ^ i * (t : Int))) ((3 ^ H) ^ K)
+        ≤ (3 ^ H - 1) ^ K := by
+  induction K with
+  | zero => intro r i _; exact cuenta_le _ _
+  | succ K ih =>
+    intro r i hr
+    have hD : 0 < 3 ^ H := Nat.pow_pos (by decide)
+    obtain ⟨u, hu, hesc⟩ := clase_que_escapa_3 S H hR hQ r hr i H (Nat.le_refl _)
+    rw [Nat.pow_succ, Nat.mul_comm ((3 ^ H) ^ K), cuenta_restos]
+    have h1 := (suma_con_cero
+      (fun v => cuenta (fun t => ¬ Esc S (r + 2 ^ H * 3 ^ i * ((v + 3 ^ H * t : Nat) : Int)))
+        ((3 ^ H) ^ K)) ((3 ^ H - 1) ^ K) (3 ^ H) (fun v _ => ?_)).2 ⟨u, hu, ?_⟩
+    · have e : 3 ^ H * (3 ^ H - 1) ^ K = (3 ^ H - 1) ^ (K + 1) + (3 ^ H - 1) ^ K := by
+        obtain ⟨d, hd⟩ : ∃ d, 3 ^ H = d + 1 := ⟨3 ^ H - 1, by omega⟩
+        rw [hd, Nat.add_sub_cancel, Nat.succ_mul, Nat.pow_succ, Nat.mul_comm d]
+      rw [e] at h1
+      exact Nat.le_of_add_le_add_right h1
+    · have h2 := ih (r + 2 ^ H * 3 ^ i * (v : Int)) (i + H) (by
+        have : (0 : Int) ≤ 2 ^ H * 3 ^ i * (v : Int) :=
+          Int.mul_nonneg (Int.mul_nonneg (Int.le_of_lt (Int.pow_pos (by decide)))
+            (Int.le_of_lt (Int.pow_pos (by decide)))) (by omega)
+        omega)
+      have e : ∀ t : Nat, r + 2 ^ H * 3 ^ i * ((v + 3 ^ H * t : Nat) : Int)
+          = r + 2 ^ H * 3 ^ i * (v : Int) + 2 ^ H * 3 ^ (i + H) * (t : Int) := by
+        intro t
+        rw [Int.natCast_add, Int.natCast_mul, Int.natCast_pow, Int.mul_add, Int.pow_add,
+          ← Int.add_assoc]
+        congr 1
+        show (2 : Int) ^ H * 3 ^ i * (3 ^ H * t) = _
+        ac_rfl
+      refine Nat.le_trans (cuenta_mono _ _ _ (fun t ht => ?_)) h2
+      rw [e t] at ht
+      exact ht
+    · exact cuenta_nula (fun t => ¬ Esc S (r + 2 ^ H * 3 ^ i * ((u + 3 ^ H * t : Nat) : Int))) _
+        (fun t hn => hn (hesc t))
+
+/-- En cualquier ventana de 2^H·3^(HK) valores seguidos de y > 0, a lo sumo
+    2^H·(3^H - 1)^K no escapan. -/
+theorem ventana_y (S : Int) (H : Nat) (hR : RetornoEn S H) (hQ : 0 < Q S H) (K : Nat)
+    (r : Int) (hr : 0 < r) :
+    cuenta (fun x => ¬ Esc S (r + (x : Int))) (2 ^ H * (3 ^ H) ^ K)
+      ≤ 2 ^ H * (3 ^ H - 1) ^ K := by
+  rw [cuenta_restos]
+  refine (suma_con_cero _ ((3 ^ H - 1) ^ K) (2 ^ H) (fun v _ => ?_)).1
+  refine Nat.le_trans (cuenta_mono _ _ _ (fun t ht => ?_))
+    (criba_3 S H hR hQ K (r + (v : Int)) 0 (by omega))
+  have e : r + ((v + 2 ^ H * t : Nat) : Int) = r + (v : Int) + 2 ^ H * 3 ^ 0 * (t : Int) := by
+    rw [Int.natCast_add, Int.natCast_mul, Int.natCast_pow, Int.pow_zero, Int.mul_one,
+      ← Int.add_assoc]
+    rfl
+  rw [e] at ht
+  exact ht
+
+/-! ## 3. Teoremas finales sobre g_ab -/
+
+/-- **Teorema N8, por ventanas.** Con retorno en H y Q > 0, en cualquier ventana
+    N, N+1, … (N ≥ 2) de 2^H·3^(HK) semillas seguidas, a lo sumo 2^H·(3^H - 1)^K
+    no tienden a infinito. La cota no depende de N. -/
+theorem excepciones_ventana (a b H K N : Nat)
+    (hR : RetornoEn (2 * a + 3 * b - 1) H) (hQ : 0 < Q (2 * a + 3 * b - 1) H) (hN : 2 ≤ N) :
+    cuenta (fun x => ¬ TiendeInf (fun k => git a b k (N + x))) (2 ^ H * (3 ^ H) ^ K)
+      ≤ 2 ^ H * (3 ^ H - 1) ^ K := by
+  refine Nat.le_trans (cuenta_mono _ _ _ (fun x hx he => ?_))
+    (ventana_y _ H hR hQ K ((N : Int) + 2 * a - 1) (by omega))
+  apply hx
+  apply tiende_de_esc
+  have e : ((N + x : Nat) : Int) + 2 * a - 1 = (N : Int) + 2 * a - 1 + (x : Int) := by omega
+  rw [e]
+  exact he
+
+/-- **Teorema N8 (cota fuerte).** Si X ≤ 2^H·3^(HK), a lo sumo 2^H·(3^H - 1)^K + 2
+    semillas n < X no tienden a infinito. -/
+theorem excepciones_fuerte (a b H K X : Nat)
+    (hR : RetornoEn (2 * a + 3 * b - 1) H) (hQ : 0 < Q (2 * a + 3 * b - 1) H)
+    (hX : X ≤ 2 ^ H * (3 ^ H) ^ K) :
+    cuenta (fun n => ¬ TiendeInf (fun k => git a b k n)) X ≤ 2 ^ H * (3 ^ H - 1) ^ K + 2 := by
+  have h1 := excepciones_ventana a b H K 2 hR hQ (Nat.le_refl _)
+  obtain ⟨w, hw⟩ := Nat.exists_eq_add_of_le hX
+  rw [hw, cuenta_add] at h1
+  have h3 : cuenta (fun n => ¬ TiendeInf (fun k => git a b k n)) X
+      ≤ cuenta (fun n => ¬ TiendeInf (fun k => git a b k n)) (2 + X) := by
+    rw [Nat.add_comm, cuenta_add]; omega
+  rw [cuenta_add] at h3
+  have h4 := cuenta_le (fun n => ¬ TiendeInf (fun k => git a b k n)) 2
+  omega
+
+/-- La misma cota para las semillas que acaban en un ciclo. -/
+theorem ciclos_cota_fuerte (a b H K X : Nat)
+    (hR : RetornoEn (2 * a + 3 * b - 1) H) (hQ : 0 < Q (2 * a + 3 * b - 1) H)
+    (hX : X ≤ 2 ^ H * (3 ^ H) ^ K) :
+    cuenta (fun n => AcabaEnCiclo (g a b) n) X ≤ 2 ^ H * (3 ^ H - 1) ^ K + 2 := by
+  refine Nat.le_trans (cuenta_mono _ _ _ (fun n hc ht => ?_))
+    (excepciones_fuerte a b H K X hR hQ hX)
+  refine no_tiende_de_ciclo _ n hc (fun B => ?_)
+  obtain ⟨K, hK⟩ := ht B
+  exact ⟨K, fun k hk => by rw [← git_orb]; exact hK k hk⟩
+
+end GAB8
+
+namespace GAB9
+open GAB4 GAB5 GAB6 GAB7 GAB8
+
+/-! ## 1. Densidad de Banach -/
+
+/-- P tiene densidad superior de Banach cero: para todo m hay un L0 tal que todo
+    intervalo [N, N + L) con L ≥ L0, empiece donde empiece, cumple
+    m · #{n en [N, N + L) : P n} ≤ L. -/
+def BanachCero (P : Nat → Prop) : Prop :=
+  ∀ m, ∃ L0, ∀ L, L0 ≤ L → ∀ N, m * cuenta (fun x => P (N + x)) L ≤ L
+
+/-- P tiene densidad inferior de Banach uno: su complementario, superior cero. -/
+def BanachUno (P : Nat → Prop) : Prop := BanachCero (fun n => ¬ P n)
+
+/-- Es más fuerte que la densidad natural cero (caso N = 0). -/
+theorem densidad_de_banach (P : Nat → Prop) (hP : BanachCero P) : DensidadCero P := by
+  intro m
+  obtain ⟨L0, h1⟩ := hP m
+  refine ⟨L0, fun X hX => ?_⟩
+  have h2 := h1 X hX 0
+  simp only [Nat.zero_add] at h2
+  exact h2
+
+theorem cuenta_total (P : Nat → Prop) (n : Nat) (hP : ∀ k, k < n → P k) : cuenta P n = n := by
+  induction n with
+  | zero => rfl
+  | succ n ih =>
+    have h1 := ih (fun k hk => hP k (by omega))
+    unfold cuenta at h1 ⊢
+    show suma _ n + _ = n + 1
+    rw [h1]
+    simp only [hP n (by omega), if_true]
+
+/-! ## 2. Intervalos cualesquiera -/
+
+/-- q ventanas seguidas, desde N ≥ 2. -/
+theorem ventanas (a b H K q : Nat)
+    (hR : RetornoEn (2 * a + 3 * b - 1) H) (hQ : 0 < Q (2 * a + 3 * b - 1) H) :
+    ∀ N, 2 ≤ N → cuenta (fun x => ¬ TiendeInf (fun k => git a b k (N + x)))
+      (2 ^ H * (3 ^ H) ^ K * q) ≤ q * (2 ^ H * (3 ^ H - 1) ^ K) := by
+  induction q with
+  | zero =>
+    intro N _
+    rw [Nat.mul_zero, Nat.zero_mul]
+    exact Nat.le_refl 0
+  | succ q ih =>
+    intro N hN
+    rw [Nat.mul_succ, cuenta_add, Nat.succ_mul]
+    apply Nat.add_le_add (ih N hN)
+    refine Nat.le_trans (cuenta_mono _ _ _ (fun x hx => ?_))
+      (excepciones_ventana a b H K (N + 2 ^ H * (3 ^ H) ^ K * q) hR hQ (by omega))
+    rw [Nat.add_assoc]
+    exact hx
+
+/-- **Cota en cualquier intervalo** [N, N + L), incluidos N = 0 y N = 1:
+    a lo sumo (L / W + 1)·2^H·(3^H - 1)^K + 2 excepciones, con W = 2^H·3^(HK). -/
+theorem excepciones_intervalo (a b H K N L : Nat)
+    (hR : RetornoEn (2 * a + 3 * b - 1) H) (hQ : 0 < Q (2 * a + 3 * b - 1) H) :
+    cuenta (fun x => ¬ TiendeInf (fun k => git a b k (N + x))) L
+      ≤ (L / (2 ^ H * (3 ^ H) ^ K) + 1) * (2 ^ H * (3 ^ H - 1) ^ K) + 2 := by
+  have hW : 0 < 2 ^ H * (3 ^ H) ^ K :=
+    Nat.mul_pos (Nat.pow_pos (by decide)) (Nat.pow_pos (Nat.pow_pos (by decide)))
+  have h1 := ventanas a b H K (L / (2 ^ H * (3 ^ H) ^ K) + 1) hR hQ (N + 2) (by omega)
+  generalize 2 ^ H * (3 ^ H) ^ K = W at *
+  have h3 : L ≤ W * (L / W + 1) := by
+    have := Nat.div_add_mod L W
+    have := Nat.mod_lt L hW
+    rw [Nat.mul_succ]; omega
+  obtain ⟨w, hw⟩ := Nat.exists_eq_add_of_le h3
+  rw [hw, cuenta_add] at h1
+  have h4 : cuenta (fun x => ¬ TiendeInf (fun k => git a b k (N + x))) L
+      ≤ cuenta (fun x => ¬ TiendeInf (fun k => git a b k (N + x))) (2 + L) := by
+    rw [Nat.add_comm, cuenta_add]; omega
+  rw [cuenta_add] at h4
+  have h5 := cuenta_le (fun x => ¬ TiendeInf (fun k => git a b k (N + x))) 2
+  have h6 : cuenta (fun x => ¬ TiendeInf (fun k => git a b k (N + (2 + x)))) L
+      ≤ cuenta (fun x => ¬ TiendeInf (fun k => git a b k (N + 2 + x))) L :=
+    cuenta_mono _ _ _ (fun x hx => by rw [Nat.add_assoc]; exact hx)
+  omega
+
+/-- **Teorema N9.** Con retorno y Q > 0, las semillas que no tienden a infinito
+    tienen densidad superior de Banach cero. -/
+theorem escape_banach_uno (a b H : Nat)
+    (hR : RetornoEn (2 * a + 3 * b - 1) H) (hQ : 0 < Q (2 * a + 3 * b - 1) H) :
+    BanachUno (fun n => TiendeInf (fun k => git a b k n)) := by
+  intro m
+  obtain ⟨d, hd⟩ : ∃ d, 3 ^ H = d + 1 :=
+    ⟨3 ^ H - 1, by have : 0 < 3 ^ H := Nat.pow_pos (by decide)
+                   omega⟩
+  have hd0 : 0 < d := by
+    have h1 : 3 ^ 1 ≤ 3 ^ H := Nat.pow_le_pow_right (by decide) hR.1
+    omega
+  have hK : (1 + 4 * m) * d ^ (d * (4 * m)) ≤ (d + 1) ^ (d * (4 * m)) := by
+    have h1 := bernoulli d (d * (4 * m))
+    have e : (d + d * (4 * m)) * d ^ (d * (4 * m)) = d * ((1 + 4 * m) * d ^ (d * (4 * m))) := by
+      have e2 : d + d * (4 * m) = d * (1 + 4 * m) := by rw [Nat.mul_add, Nat.mul_one]
+      rw [e2, Nat.mul_assoc]
+    rw [e] at h1
+    exact Nat.le_of_mul_le_mul_left h1 hd0
+  generalize d * (4 * m) = K at hK
+  have hW : 0 < 2 ^ H * (d + 1) ^ K :=
+    Nat.mul_pos (Nat.pow_pos (by decide)) (Nat.pow_pos (by omega))
+  refine ⟨2 ^ H * (d + 1) ^ K + 4 * m, fun L hL N => ?_⟩
+  have h2 := excepciones_intervalo a b H K N L hR hQ
+  rw [hd, Nat.add_sub_cancel] at h2
+  have h7 : 4 * m * (2 ^ H * d ^ K) ≤ 2 ^ H * (d + 1) ^ K := by
+    rw [Nat.mul_left_comm]
+    exact Nat.mul_le_mul_left _ (Nat.le_trans (Nat.mul_le_mul_right _ (by omega)) hK)
+  generalize 2 ^ H * (d + 1) ^ K = W at *
+  generalize 2 ^ H * d ^ K = z at *
+  have h5 : 1 ≤ L / W := (Nat.le_div_iff_mul_le hW).mpr (by omega)
+  have h6 : (L / W + 1) * z ≤ (2 * (L / W)) * z := Nat.mul_le_mul_right _ (by omega)
+  have h8 : 2 * (m * ((2 * (L / W)) * z)) ≤ L := by
+    calc 2 * (m * ((2 * (L / W)) * z)) = (L / W) * (4 * m * z) := by
+          rw [show (4 : Nat) = 2 * 2 from rfl]; ac_rfl
+      _ ≤ (L / W) * W := Nat.mul_le_mul_left _ h7
+      _ ≤ L := Nat.div_mul_le_self L W
+  show m * cuenta (fun x => ¬ TiendeInf (fun k => git a b k (N + x))) L ≤ L
+  have h9 := Nat.mul_le_mul_left m (Nat.le_trans h2 (Nat.add_le_add_right h6 2))
+  rw [Nat.mul_add] at h9
+  omega
+
+/-- **Ley cero-uno de Banach.** Para (a, b) ≠ (0, 0): o hay retorno con Q > 0 y las
+    semillas que tienden a infinito tienen densidad inferior de Banach uno, o no lo
+    hay y toda órbita acaba en un ciclo. -/
+theorem ley_cero_uno_banach (a b : Nat) (h0 : ¬ (a = 0 ∧ b = 0)) :
+    ((∃ H, RetornoEn (2 * a + 3 * b - 1) H ∧ 0 < Q (2 * a + 3 * b - 1) H) ∧
+        BanachUno (fun n => TiendeInf (fun k => git a b k n))) ∨
+    ((¬ ∃ H, RetornoEn (2 * a + 3 * b - 1) H ∧ 0 < Q (2 * a + 3 * b - 1) H) ∧
+        ∀ n, AcabaEnCiclo (g a b) n) := by
+  by_cases hr : ∃ H, RetornoEn (2 * a + 3 * b - 1) H ∧ 0 < Q (2 * a + 3 * b - 1) H
+  · obtain ⟨H, hR, hQ⟩ := hr
+    exact Or.inl ⟨⟨H, hR, hQ⟩, escape_banach_uno a b H hR hQ⟩
+  · exact Or.inr ⟨hr, todo_ciclos a b h0 hr⟩
+
+/-- **Sin huecos largos.** Con retorno en H y Q > 0, entre 6^H semillas seguidas
+    cualesquiera (n ≥ 2) hay al menos una que tiende a infinito. -/
+theorem sin_huecos (a b H N : Nat)
+    (hR : RetornoEn (2 * a + 3 * b - 1) H) (hQ : 0 < Q (2 * a + 3 * b - 1) H) (hN : 2 ≤ N) :
+    ∃ x, x < 6 ^ H ∧ TiendeInf (fun k => git a b k (N + x)) := by
+  apply Classical.byContradiction
+  intro hno
+  have h1 := excepciones_ventana a b H 1 N hR hQ hN
+  rw [Nat.pow_one, Nat.pow_one, ← Nat.mul_pow] at h1
+  have h2 := cuenta_total (fun x => ¬ TiendeInf (fun k => git a b k (N + x))) (6 ^ H)
+    (fun x hx ht => hno ⟨x, hx, ht⟩)
+  have h3 : 2 ^ H * (3 ^ H - 1) < 2 ^ H * 3 ^ H := by
+    have h4 : 0 < 3 ^ H := Nat.pow_pos (by decide)
+    exact Nat.mul_lt_mul_of_pos_left (by omega) (Nat.pow_pos (by decide))
+  rw [← Nat.mul_pow] at h3
+  have h5 : cuenta (fun x => ¬ TiendeInf (fun k => git a b k (N + x))) (6 ^ H)
+      ≤ 2 ^ H * (3 ^ H - 1) := h1
+  have h6 : 2 ^ H * (3 ^ H - 1) < 6 ^ H := h3
+  omega
+
+end GAB9
+
+namespace GAB10
+open GAB4 GAB5 GAB6 GAB7 GAB8 GAB9
+
+/-! ## 1. Duración explícita del bloque -/
+
+/-- T_i: pasos que tarda el prefijo en llegar a c_i.
+    T_0 = 0,  T_i = T_{i-1} + 1 + λ_i + T_{λ_i}. -/
+def T (S : Int) : Nat → Nat
+  | 0 => 0
+  | i + 1 =>
+    if _h : v2 (h S (c S i)).natAbs < i + 1
+    then T S (v2 (h S (c S i)).natAbs) + (v2 (h S (c S i)).natAbs + (1 + T S i))
+    else 0
+termination_by i => i
+
+/-- P: duración del bloque de retorno, T_{H-1} + 1 pasos más H pasos pares. -/
+def P (S : Int) (H : Nat) : Nat := H + (1 + T S (H - 1))
+
+theorem paso_rec_T (S : Int) (i : Nat) (hnr : ¬ (2 : Int) ^ (i + 1) ∣ p S (i + 1)) :
+    ∃ l u, l < i + 1 ∧ p S (i + 1) = 2 ^ l * u ∧ u % 2 = 1 ∧
+      c S (i + 1) = p S (i + 1) + c S l ∧ T S (i + 1) = T S l + (l + (1 + T S i)) := by
+  have hp : p S (i + 1) = h S (c S i) := rfl
+  have h0 : p S (i + 1) ≠ 0 := fun e => hnr (by rw [e]; exact Int.dvd_zero _)
+  obtain ⟨u, hu, ho⟩ := v2_int _ h0
+  have hl : v2 (p S (i + 1)).natAbs < i + 1 := by
+    apply Nat.lt_of_not_le
+    intro hle
+    apply hnr
+    obtain ⟨d, hd⟩ := Nat.exists_eq_add_of_le hle
+    refine ⟨2 ^ d * u, ?_⟩
+    rw [← Int.mul_assoc, ← Int.pow_add, ← hd]
+    exact hu
+  refine ⟨_, u, hl, hu, ho, ?_, ?_⟩
+  · rw [hp] at hl ⊢
+    rw [c, dif_pos hl]
+  · rw [hp] at hl ⊢
+    rw [T, dif_pos hl]
+
+/-- La copia tarda exactamente T_i pasos. -/
+theorem copia_T (S : Int) (H : Nat) (hnr : ∀ i, 1 ≤ i → i < H → ¬ (2 : Int) ^ i ∣ p S i)
+    (i : Nat) (hi : i < H) :
+    ∀ m : Int, m % 2 = 1 → fit S (T S i) (3 ^ i * m) = c S i + 2 ^ i * m := by
+  induction i using Nat.strongRecOn with
+  | ind i ih =>
+    cases i with
+    | zero =>
+      intro m _
+      have e0 : c S 0 = 0 := by rw [c]
+      have e1 : T S 0 = 0 := by rw [T]
+      rw [e0, e1]; simp [fit]
+    | succ i =>
+      have h1 := ih i (by omega) (by omega)
+      obtain ⟨l, u, hl, hp, ho, hc, hT⟩ := paso_rec_T S i (hnr _ (by omega) hi)
+      have h2 := ih l hl (by omega)
+      intro m hm
+      have e1 : (3 : Int) ^ (i + 1) * m = 3 ^ i * (3 * m) := by rw [Int.pow_succ]; ac_rfl
+      obtain ⟨d, hd⟩ : ∃ d, i + 1 = l + (d + 1) := ⟨i - l, by omega⟩
+      have e2 : p S (i + 1) + 2 ^ (i + 1) * m = 2 ^ l * (u + 2 ^ (d + 1) * m) := by
+        rw [hp, hd, Int.pow_add, Int.mul_add]; ac_rfl
+      have hodd : (u + 2 ^ (d + 1) * m) % 2 = 1 := by
+        have := pow2_par d m
+        omega
+      rw [hT, fit_add, fit_add, fit_add, e1, h1 (3 * m) (by omega)]
+      change fit S (T S l) (fit S l (f S (c S i + 2 ^ i * (3 * m)))) = _
+      rw [subida S i m (impar_en S H hnr i (by omega) m hm), e2, bajada,
+        h2 _ hodd, ← e2, hc]
+      omega
+
+/-- **Bloque de retorno con duración explícita P.** -/
+theorem bloque_P (S : Int) (H : Nat) (hR : RetornoEn S H) (m : Int) (hm : m % 2 = 1) :
+    fit S (P S H) (3 ^ H * m) = 3 ^ H * (m + Q S H) := by
+  obtain ⟨h1, hd, hnr⟩ := hR
+  cases H with
+  | zero => omega
+  | succ i =>
+    have hk := copia_T S (i + 1) hnr i (by omega)
+    have e1 : (3 : Int) ^ (i + 1) * m = 3 ^ i * (3 * m) := by rw [Int.pow_succ]; ac_rfl
+    have e2 : p S (i + 1) + 2 ^ (i + 1) * m = 2 ^ (i + 1) * (m + Q S (i + 1)) := by
+      rw [Int.mul_add]
+      unfold Q
+      rw [Int.mul_ediv_cancel' hd, Int.add_comm]
+    show fit S ((i + 1) + (1 + T S i)) _ = _
+    rw [fit_add S (i + 1) (1 + T S i), fit_add S 1 (T S i), e1, hk (3 * m) (by omega)]
+    change fit S (i + 1) (f S (c S i + 2 ^ i * (3 * m))) = _
+    rw [subida S i m (impar_en S (i + 1) hnr i (by omega) m hm), e2, bajada]
+
+/-! ## 2. Toda órbita divergente alcanza un múltiplo positivo de 3^H -/
+
+theorem f_pos (S y : Int) (hS : 1 ≤ S) (hy : 0 < y) : 0 < f S y := by
+  unfold f; split <;> omega
+
+theorem fit_pos (S : Int) (hS : 1 ≤ S) (y : Int) (hy : 0 < y) (k : Nat) : 0 < fit S k y := by
+  induction k with
+  | zero => exact hy
+  | succ k ih => exact f_pos S _ hS ih
+
+/-- La órbita de y pasa por un múltiplo de 3^H. -/
+def Alcanza (S : Int) (H : Nat) (y : Int) : Prop := ∃ k, (3 : Int) ^ H ∣ fit S k y
+
+theorem alcanza_atras (S : Int) (H : Nat) (y : Int) (k : Nat)
+    (ha : Alcanza S H (fit S k y)) : Alcanza S H y := by
+  obtain ⟨j, hj⟩ := ha
+  exact ⟨j + k, by rw [fit_add]; exact hj⟩
+
+/-- Un tramo acelerado: si no se alcanza 3^H, se llega a F(y) ≤ (2(y + C) + S)/3. -/
+theorem tramo (S : Int) (hS : 3 ≤ S) (H : Nat) (hR : RetornoEn S H) (C : Int)
+    (hC : ∀ i, i < H → c S i ≤ C) (y : Int) (hy : 0 < y) (hna : ¬ Alcanza S H y) :
+    ∃ k y', 1 ≤ k ∧ fit S k y = y' ∧ 0 < y' ∧ y' ≤ (2 * (y + C) + S) / 3 := by
+  have hnd : ¬ (2 : Int) ^ H ∣ y := by
+    rintro ⟨m, rfl⟩
+    exact hna ⟨H, by rw [bajada]; exact Int.dvd_mul_right _ _⟩
+  obtain ⟨u, hu, ho⟩ := v2_int y (by omega)
+  generalize v2 y.natAbs = v at hu
+  have hv : v < H := by
+    apply Nat.not_le.mp
+    intro hle
+    obtain ⟨d, rfl⟩ := Nat.exists_eq_add_of_le hle
+    exact hnd (by rw [hu]; exact Int.dvd_trans (pow_div H d) (Int.dvd_mul_right _ _))
+  have hc0 := c_nonneg S (by omega) v
+  have hcC := hC v hv
+  have hw : (c S v + y) % 2 = 1 := by
+    cases v with
+    | zero =>
+      have e0 : c S 0 = 0 := by rw [c]
+      rw [Int.pow_zero, Int.one_mul] at hu
+      omega
+    | succ v =>
+      have := c_impar S H hR.2.2 (v + 1) (by omega) hv
+      have := pow2_par v u
+      omega
+  refine ⟨1 + (T S v + v), (2 * (c S v + y) + S) / 3, by omega, ?_, by omega, by omega⟩
+  have e : fit S (T S v + v) y = c S v + y := by
+    rw [fit_add]
+    have h1 : fit S v y = 3 ^ v * u := by
+      have := bajada S v u
+      rw [← hu] at this
+      exact this
+    rw [h1, copia_T S H hR.2.2 v hv u ho, ← hu]
+  rw [fit_add, e]
+  show f S (c S v + y) = _
+  unfold f
+  rw [if_neg (by omega)]
+
+/-- Si nunca alcanza 3^H, vuelve una y otra vez a y ≤ 2C + S. -/
+theorem vuelve (S : Int) (hS : 3 ≤ S) (H : Nat) (hR : RetornoEn S H) (C : Int)
+    (hC : ∀ i, i < H → c S i ≤ C) (y : Int) (hy : 0 < y)
+    (hna : ¬ Alcanza S H y) (K : Nat) :
+    ∃ k, K ≤ k ∧ fit S k y ≤ 2 * C + S := by
+  have baja1 : ∀ N : Nat, ∀ z : Int, z.toNat ≤ N → 0 < z → ¬ Alcanza S H z →
+      ∃ k, fit S k z ≤ 2 * C + S := by
+    intro N
+    induction N with
+    | zero => intro z h1 h2; omega
+    | succ N ih =>
+      intro z h1 h2 h3
+      by_cases hb : z ≤ 2 * C + S
+      · exact ⟨0, hb⟩
+      · obtain ⟨k, z', _, e, hp, hle⟩ := tramo S hS H hR C hC z h2 h3
+        obtain ⟨j, hj⟩ := ih z' (by omega) hp
+          (fun ha => h3 (alcanza_atras S H z k (by rw [e]; exact ha)))
+        exact ⟨j + k, by rw [fit_add, e]; exact hj⟩
+  have h1 := fit_pos S (by omega) y hy K
+  obtain ⟨j, hj⟩ := baja1 _ (fit S K y) (Nat.le_refl _) h1
+    (fun ha => hna (alcanza_atras S H y K ha))
+  exact ⟨j + K, by omega, by rw [fit_add]; exact hj⟩
+
+theorem git_add (a b j k n : Nat) : git a b (j + k) n = git a b j (git a b k n) := by
+  induction j with
+  | zero => rw [Nat.zero_add]; rfl
+  | succ j ih =>
+    rw [Nat.succ_add]
+    show g a b (git a b (j + k) n) = g a b (git a b j (git a b k n))
+    rw [ih]
+
+/-- **Alcance.** Con retorno en H y Q > 0, una órbita tiende a infinito si y solo si
+    pasa por algún n' con n' + 2a - 1 = 3^H·m, m > 0. -/
+theorem diverge_iff_alcanza (a b H n : Nat)
+    (hR : RetornoEn (2 * a + 3 * b - 1) H) (hQ : 0 < Q (2 * a + 3 * b - 1) H) :
+    TiendeInf (fun k => git a b k n) ↔
+      ∃ k0, ∃ m : Int, 0 < m ∧ (git a b k0 n : Int) + 2 * a - 1 = 3 ^ H * m := by
+  have hS := S_ge_3 _ H hR hQ
+  constructor
+  · intro ht
+    obtain ⟨K, hK⟩ := ht 1
+    have hn' : 1 < git a b K n := hK K (Nat.le_refl _)
+    have hy : 0 < (git a b K n : Int) + 2 * a - 1 := by omega
+    obtain ⟨C, _, hC⟩ := max_c (2 * a + 3 * b - 1) H
+    have ha : Alcanza (2 * a + 3 * b - 1) H ((git a b K n : Int) + 2 * a - 1) := by
+      apply Classical.byContradiction
+      intro hna
+      obtain ⟨K2, hK2⟩ := ht (2 * C + (2 * a + 3 * b - 1) + 1).toNat
+      obtain ⟨k, hk, hle⟩ := vuelve _ hS H hR C hC _ hy hna K2
+      have h1 : (2 * C + (2 * a + 3 * b - 1) + 1).toNat < git a b (k + K) n :=
+        hK2 (k + K) (by omega)
+      rw [puente_iter, ← git_add] at hle
+      omega
+    obtain ⟨k, m, hm⟩ := ha
+    have hp := fit_pos (2 * a + 3 * b - 1) (by omega) _ hy k
+    rw [hm] at hp
+    refine ⟨k + K, m, pos_factor _ m (Int.pow_pos (by decide)) hp, ?_⟩
+    rw [git_add, ← puente_iter]
+    exact hm
+  · rintro ⟨k0, m, hm, e⟩
+    have h1 := escape a b H (git a b k0 n) m hR hQ e hm
+    intro B
+    obtain ⟨K, hK⟩ := h1 B
+    refine ⟨K + k0, fun k hk => ?_⟩
+    have h2 : B < git a b (k - k0) (git a b k0 n) := hK (k - k0) (by omega)
+    rw [← git_add, show k - k0 + k0 = k by omega] at h2
+    exact h2
+
+/-- **Finitud de ciclos con retorno.** Hay una cota M, que solo depende de (a, b),
+    tal que toda órbita que acaba en un ciclo pasa por valores ≤ M en tiempos tan
+    grandes como se quiera. Así cada ciclo contiene un número ≤ M. -/
+theorem ciclos_finitos_retorno (a b H : Nat)
+    (hR : RetornoEn (2 * a + 3 * b - 1) H) (hQ : 0 < Q (2 * a + 3 * b - 1) H) :
+    ∃ M, ∀ n, AcabaEnCiclo (g a b) n → ∀ K, ∃ k, K ≤ k ∧ git a b k n ≤ M := by
+  have hS := S_ge_3 _ H hR hQ
+  obtain ⟨C, _, hC⟩ := max_c (2 * a + 3 * b - 1) H
+  refine ⟨(2 * C + (2 * a + 3 * b - 1) + 1).toNat, fun n hc K => ?_⟩
+  by_cases h1 : git a b K n ≤ 1
+  · exact ⟨K, Nat.le_refl _, by omega⟩
+  · have hy : 0 < (git a b K n : Int) + 2 * a - 1 := by omega
+    have hna : ¬ Alcanza (2 * a + 3 * b - 1) H ((git a b K n : Int) + 2 * a - 1) := by
+      rintro ⟨k, m, hm⟩
+      have hp := fit_pos (2 * a + 3 * b - 1) (by omega) _ hy k
+      rw [hm] at hp
+      have h2 := (diverge_iff_alcanza a b H n hR hQ).mpr
+        ⟨k + K, m, pos_factor _ m (Int.pow_pos (by decide)) hp, by
+          rw [git_add, ← puente_iter]; exact hm⟩
+      refine no_tiende_de_ciclo _ n hc (fun B => ?_)
+      obtain ⟨K3, hK3⟩ := h2 B
+      exact ⟨K3, fun k hk => by rw [← git_orb]; exact hK3 k hk⟩
+    obtain ⟨k, _, hle⟩ := vuelve _ hS H hR C hC _ hy hna 0
+    rw [puente_iter, ← git_add] at hle
+    exact ⟨k + K, by omega, by omega⟩
+
+/-! ## 3. Cotas de un paso -/
+
+/-- En r pasos el valor no baja de (2/3)^r y. -/
+theorem baja_max (S : Int) (hS : 2 ≤ S) (y : Int) (hy : 0 < y) (r : Nat) :
+    2 ^ r * y ≤ 3 ^ r * fit S r y := by
+  induction r with
+  | zero => show 2 ^ 0 * y ≤ 3 ^ 0 * y; rw [Int.pow_zero, Int.pow_zero]; exact Int.le_refl _
+  | succ r ih =>
+    have hz := fit_pos S (by omega) y hy r
+    have h1 : 2 * fit S r y ≤ 3 * f S (fit S r y) := by unfold f; split <;> omega
+    have h2 := Int.mul_le_mul_of_nonneg_left h1
+      (show (0 : Int) ≤ 3 ^ r from Int.le_of_lt (Int.pow_pos (by decide)))
+    have e1 : (2 : Int) ^ (r + 1) * y = 2 * (2 ^ r * y) := by rw [Int.pow_succ]; ac_rfl
+    have e2 : (3 : Int) ^ (r + 1) * fit S (r + 1) y = 3 ^ r * (3 * f S (fit S r y)) := by
+      show (3 : Int) ^ (r + 1) * f S (fit S r y) = _
+      rw [Int.pow_succ]; ac_rfl
+    have e3 : (3 : Int) ^ r * (2 * fit S r y) = 2 * (3 ^ r * fit S r y) := by ac_rfl
+    rw [e1, e2]
+    omega
+
+/-- En r pasos, y + S como mucho se multiplica por 2^r. -/
+theorem sube_max (S : Int) (hS : 0 ≤ S) (y : Int) (hy : 0 ≤ y) (r : Nat) :
+    0 ≤ fit S r y ∧ fit S r y + S ≤ 2 ^ r * (y + S) := by
+  induction r with
+  | zero => exact ⟨hy, by show y + S ≤ 2 ^ 0 * (y + S); rw [Int.pow_zero]; omega⟩
+  | succ r ih =>
+    obtain ⟨h0, h1⟩ := ih
+    have e1 : (2 : Int) ^ (r + 1) * (y + S) = 2 * (2 ^ r * (y + S)) := by
+      rw [Int.pow_succ]; ac_rfl
+    have h2 : 0 ≤ f S (fit S r y) ∧ f S (fit S r y) + S ≤ 2 * (fit S r y + S) := by
+      unfold f; split <;> omega
+    exact ⟨h2.1, by rw [e1]; show f S (fit S r y) + S ≤ _; omega⟩
+
+/-! ## 4. Q par: crecimiento lineal -/
+
+theorem escalera_P (S : Int) (H : Nat) (hR : RetornoEn S H) (hQ : Q S H % 2 = 0) (k : Nat) :
+    ∀ m : Int, m % 2 = 1 →
+      fit S (k * P S H) (3 ^ H * m) = 3 ^ H * m + k * (3 ^ H * Q S H) := by
+  induction k with
+  | zero => intro m _; simp [fit]
+  | succ k ih =>
+    intro m hm
+    rw [Nat.succ_mul, fit_add, bloque_P S H hR m hm, ih _ (by omega)]
+    rw [Int.natCast_add, Int.natCast_one, Int.add_mul, Int.one_mul, Int.mul_add]
+    omega
+
+/-- Desde 3^H·m se llega a 3^H·m' con m' impar. -/
+theorem a_impar_H (S : Int) (H : Nat) (m : Int) (hm : 0 < m) :
+    ∃ v m', 0 < m' ∧ m' % 2 = 1 ∧ fit S v (3 ^ H * m) = 3 ^ H * m' := by
+  obtain ⟨u, hu, ho⟩ := v2_int m (by omega)
+  generalize v2 m.natAbs = v at hu
+  have h2 : (0 : Int) < 2 ^ v := Int.pow_pos (by decide)
+  have hup : 0 < u := pos_factor _ u h2 (by omega)
+  refine ⟨v, 3 ^ v * u, Int.mul_pos (Int.pow_pos (by decide)) hup, ?_, ?_⟩
+  · rw [Int.mul_emod, pow3_mod2, ho]; decide
+  · have e : (3 : Int) ^ H * m = 2 ^ v * (3 ^ H * u) := by rw [hu]; ac_rfl
+    rw [e, bajada]; ac_rfl
+
+/-- **Teorema N10-L (lineal exacto).** Con Q par y positivo, toda órbita divergente
+    cumple, desde algún instante k0, g^(k0 + kP)(n) = g^k0(n) + k·3^H·Q para todo k. -/
+theorem lineal_exacto (a b H n : Nat)
+    (hR : RetornoEn (2 * a + 3 * b - 1) H) (hQ : 0 < Q (2 * a + 3 * b - 1) H)
+    (hpar : Q (2 * a + 3 * b - 1) H % 2 = 0) (ht : TiendeInf (fun k => git a b k n)) :
+    ∃ k0, ∀ k : Nat, (git a b (k * P (2 * a + 3 * b - 1) H + k0) n : Int)
+      = git a b k0 n + k * (3 ^ H * Q (2 * a + 3 * b - 1) H) := by
+  obtain ⟨k1, m, hm, e⟩ := (diverge_iff_alcanza a b H n hR hQ).mp ht
+  obtain ⟨v, m', _, ho, hv⟩ := a_impar_H (2 * a + 3 * b - 1) H m hm
+  refine ⟨v + k1, fun k => ?_⟩
+  rw [← e, puente_iter, ← git_add] at hv
+  have h1 := escalera_P _ H hR hpar k m' ho
+  rw [← hv, puente_iter, ← git_add] at h1
+  omega
+
+/-- **Orden lineal por los dos lados**, en todos los instantes t. -/
+theorem lineal_dos_lados (a b H n : Nat)
+    (hR : RetornoEn (2 * a + 3 * b - 1) H) (hQ : 0 < Q (2 * a + 3 * b - 1) H)
+    (hpar : Q (2 * a + 3 * b - 1) H % 2 = 0) (ht : TiendeInf (fun k => git a b k n)) :
+    ∃ A B, ∀ t, t ≤ A * git a b t n + B ∧ git a b t n ≤ A * t + B := by
+  have hS := S_ge_3 _ H hR hQ
+  obtain ⟨k1, m, hm, e⟩ := (diverge_iff_alcanza a b H n hR hQ).mp ht
+  obtain ⟨v, m', hm', ho, hv⟩ := a_impar_H (2 * a + 3 * b - 1) H m hm
+  rw [← e, puente_iter, ← git_add] at hv
+  generalize v + k1 = k0 at hv
+  obtain ⟨M, hM⟩ := max_inicial (fun t => git a b t n) k0
+  have hP : 0 < P (2 * a + 3 * b - 1) H := by unfold P; omega
+  have h3H : (0 : Int) < 3 ^ H := Int.pow_pos (by decide)
+  have hD : 0 < (3 : Int) ^ H * Q (2 * a + 3 * b - 1) H := Int.mul_pos h3H hQ
+  have hy0 : 0 < (3 : Int) ^ H * m' := Int.mul_pos h3H hm'
+  -- valor en t = r + kP + k0
+  have hval : ∀ k r : Nat, r < P (2 * a + 3 * b - 1) H →
+      (k : Int) ≤ 3 ^ P (2 * a + 3 * b - 1) H * ((git a b (r + (k * P (2 * a + 3 * b - 1) H + k0)) n : Int) + 2 * a) ∧
+      (git a b (r + (k * P (2 * a + 3 * b - 1) H + k0)) n : Int) ≤
+        2 ^ P (2 * a + 3 * b - 1) H * (3 ^ H * m' + k * (3 ^ H * Q (2 * a + 3 * b - 1) H)
+          + (2 * a + 3 * b - 1)) := by
+    intro k r hr
+    have h1 := escalera_P _ H hR hpar k m' ho
+    have hkD : (k : Int) * 1 ≤ k * (3 ^ H * Q (2 * a + 3 * b - 1) H) :=
+      Int.mul_le_mul_of_nonneg_left (by omega) (by omega)
+    have hz : 0 < 3 ^ H * m' + (k : Int) * (3 ^ H * Q (2 * a + 3 * b - 1) H) := by omega
+    have e2 : fit (2 * a + 3 * b - 1) r (3 ^ H * m' + (k : Int) * (3 ^ H * Q (2 * a + 3 * b - 1) H))
+        = (git a b (r + (k * P (2 * a + 3 * b - 1) H + k0)) n : Int) + 2 * a - 1 := by
+      rw [← h1, ← hv, puente_iter, ← git_add, puente_iter, ← git_add]
+    have b1 := baja_max (2 * a + 3 * b - 1) (by omega) _ hz r
+    have b2 := (sube_max (2 * a + 3 * b - 1) (by omega) _ (Int.le_of_lt hz) r).2
+    rw [e2] at b1 b2
+    generalize (git a b (r + (k * P (2 * a + 3 * b - 1) H + k0)) n : Int) = w at *
+    have hw : 0 < w + 2 * a - 1 := by rw [← e2]; exact fit_pos (2 * a + 3 * b - 1) (by omega) _ hz r
+    obtain ⟨d, hd⟩ := Nat.exists_eq_add_of_le (Nat.le_of_lt hr)
+    have h2r : (1 : Int) ≤ 2 ^ r := Int.pow_pos (by decide)
+    have h2d : (1 : Int) ≤ 2 ^ d := Int.pow_pos (by decide)
+    have h3r : (0 : Int) < 3 ^ r := Int.pow_pos (by decide)
+    have h3d : (1 : Int) ≤ 3 ^ d := Int.pow_pos (by decide)
+    constructor
+    · have c1 := Int.mul_le_mul_of_nonneg_right h2r (Int.le_of_lt hz)
+      have c2 : (3 : Int) ^ r * (w + 2 * a - 1) ≤ 3 ^ P (2 * a + 3 * b - 1) H * (w + 2 * a) := by
+        rw [hd, Int.pow_add, Int.mul_assoc]
+        apply Int.mul_le_mul_of_nonneg_left _ (Int.le_of_lt h3r)
+        have := Int.mul_le_mul_of_nonneg_right h3d (show 0 ≤ w + 2 * a by omega)
+        omega
+      omega
+    · have hzS : 0 ≤ 3 ^ H * m' + (k : Int) * (3 ^ H * Q (2 * a + 3 * b - 1) H)
+          + (2 * a + 3 * b - 1) := by omega
+      have c3 := Int.mul_nonneg (Int.le_of_lt (show (0 : Int) < 2 ^ r by omega)) hzS
+      have c4 := Int.mul_le_mul_of_nonneg_right h2d c3
+      have e5 : (2 : Int) ^ d * (2 ^ r * (3 ^ H * m' + (k : Int) * (3 ^ H * Q (2 * a + 3 * b - 1) H)
+          + (2 * a + 3 * b - 1))) = 2 ^ P (2 * a + 3 * b - 1) H
+          * (3 ^ H * m' + (k : Int) * (3 ^ H * Q (2 * a + 3 * b - 1) H) + (2 * a + 3 * b - 1)) := by
+        rw [hd, Int.pow_add]; ac_rfl
+      rw [e5] at c4
+      omega
+  -- constantes naturales
+  generalize P (2 * a + 3 * b - 1) H = p0 at *
+  obtain ⟨D, hDn⟩ := Int.eq_ofNat_of_zero_le (Int.le_of_lt hD)
+  obtain ⟨Y, hYn⟩ := Int.eq_ofNat_of_zero_le (Int.le_of_lt hy0)
+  rw [hDn, hYn] at hval
+  refine ⟨p0 * 3 ^ p0 + 2 ^ p0 * D,
+    k0 + p0 + p0 * 3 ^ p0 * (2 * a) + M + 2 ^ p0 * (Y + 2 * a + 3 * b), fun t => ?_⟩
+  by_cases htk : t < k0
+  · have h1 : git a b t n ≤ M := hM t htk
+    omega
+  · have hdiv := Nat.div_add_mod (t - k0) p0
+    have hmod := Nat.mod_lt (t - k0) hP
+    generalize (t - k0) / p0 = k at hdiv
+    generalize (t - k0) % p0 = r at hdiv hmod
+    have et : t = r + (k * p0 + k0) := by rw [Nat.mul_comm k]; omega
+    obtain ⟨l1, l2⟩ := hval k r hmod
+    rw [← et] at l1 l2
+    generalize git a b t n = w at *
+    have n1 : k ≤ 3 ^ p0 * (w + 2 * a) := by
+      have : ((3 ^ p0 * (w + 2 * a) : Nat) : Int) = 3 ^ p0 * ((w : Int) + 2 * a) := by
+        rw [Int.natCast_mul, Int.natCast_pow]; rfl
+      omega
+    have n2 : w ≤ 2 ^ p0 * (Y + k * D + (2 * a + 3 * b)) := by
+      have e6 : ((2 ^ p0 * (Y + k * D + (2 * a + 3 * b)) : Nat) : Int)
+          = 2 ^ p0 * ((Y : Int) + k * D + (2 * a + 3 * b)) := by
+        rw [Int.natCast_mul, Int.natCast_pow, Int.natCast_add, Int.natCast_add, Int.natCast_mul]
+        rfl
+      have h7 := Int.mul_le_mul_of_nonneg_left
+        (show (Y : Int) + k * D + (2 * a + 3 * b - 1) ≤ Y + k * D + (2 * a + 3 * b) by omega)
+        (Int.le_of_lt (show (0 : Int) < 2 ^ p0 from Int.pow_pos (by decide)))
+      omega
+    constructor
+    · have n3 := Nat.mul_le_mul_left p0 n1
+      have e7 : p0 * (3 ^ p0 * (w + 2 * a)) = p0 * 3 ^ p0 * w + p0 * 3 ^ p0 * (2 * a) := by
+        rw [← Nat.mul_assoc, Nat.mul_add]
+      rw [e7] at n3
+      rw [Nat.add_mul]
+      rw [Nat.mul_comm] at n3
+      omega
+    · have n4 : k ≤ t := by
+        have := Nat.mul_le_mul_left k hP
+        omega
+      have n5 := Nat.mul_le_mul_left (2 ^ p0 * D) n4
+      have e8 : 2 ^ p0 * (Y + k * D + (2 * a + 3 * b))
+          = 2 ^ p0 * D * k + 2 ^ p0 * (Y + 2 * a + 3 * b) := by
+        rw [show Y + k * D + (2 * a + 3 * b) = D * k + (Y + 2 * a + 3 * b) by
+          rw [Nat.mul_comm k]; omega, Nat.mul_add, Nat.mul_assoc]
+      rw [e8] at n2
+      rw [Nat.add_mul]
+      omega
+
+/-! ## 5. Q impar: crecimiento exponencial -/
+
+/-- Con Q impar y positivo, en 1 o en P + 1 pasos se pasa de 3^H·m a 3^H·m', 2m' ≥ 3m. -/
+theorem salto (S : Int) (H : Nat) (hR : RetornoEn S H) (hQ : 0 < Q S H)
+    (himp : Q S H % 2 = 1) (m : Int) :
+    ∃ q m', 1 ≤ q ∧ q ≤ P S H + 1 ∧ 3 * m ≤ 2 * m' ∧ fit S q (3 ^ H * m) = 3 ^ H * m' := by
+  have par : ∀ w : Int, w % 2 = 0 → f S (3 ^ H * w) = 3 ^ H * (3 * (w / 2)) := by
+    intro w hw
+    have e1 : (3 : Int) ^ H * w = 2 * (3 ^ H * (w / 2)) := by
+      rw [show (2 : Int) * (3 ^ H * (w / 2)) = 3 ^ H * (2 * (w / 2)) by ac_rfl]
+      congr 1
+      omega
+    have e2 : (3 : Int) ^ H * (3 * (w / 2)) = 3 * (3 ^ H * (w / 2)) := by ac_rfl
+    rw [e1, e2]
+    unfold f
+    rw [if_pos (by omega)]
+    omega
+  by_cases he : m % 2 = 0
+  · exact ⟨1, 3 * (m / 2), by omega, by omega, by omega, par m he⟩
+  · refine ⟨1 + P S H, 3 * ((m + Q S H) / 2), by omega, by omega, by omega, ?_⟩
+    rw [fit_add, bloque_P S H hR m (by omega)]
+    exact par _ (by omega)
+
+/-- Cota exponencial en la coordenada y, para todo t:
+    3^P·2^k·f^t(3^H m) ≥ 2^P·3^k·3^H m, con k = ⌊t/(P+1)⌋. -/
+theorem exp_y (S : Int) (H : Nat) (hR : RetornoEn S H) (hQ : 0 < Q S H)
+    (himp : Q S H % 2 = 1) (t : Nat) : ∀ m : Int, 0 < m →
+    2 ^ P S H * (3 ^ (t / (P S H + 1)) * (3 ^ H * m))
+      ≤ 3 ^ P S H * (2 ^ (t / (P S H + 1)) * fit S t (3 ^ H * m)) := by
+  have hS := S_ge_3 S H hR hQ
+  have h3H : (0 : Int) < 3 ^ H := Int.pow_pos (by decide)
+  induction t using Nat.strongRecOn with
+  | ind t ih =>
+    intro m hm
+    have hy : 0 < (3 : Int) ^ H * m := Int.mul_pos h3H hm
+    by_cases hlt : t < P S H + 1
+    · rw [Nat.div_eq_of_lt hlt, Int.pow_zero, Int.pow_zero, Int.one_mul, Int.one_mul]
+      have h1 := baja_max S (by omega) _ hy t
+      obtain ⟨d, hd⟩ := Nat.exists_eq_add_of_le (Nat.le_of_lt_succ hlt)
+      rw [hd, Int.pow_add, Int.pow_add]
+      have hz := fit_pos S (by omega) _ hy t
+      have h2d : (0 : Int) < 2 ^ d := Int.pow_pos (by decide)
+      have h23 : (2 : Int) ^ d ≤ 3 ^ d := by
+        have := Int.ofNat_le.mpr (Nat.pow_le_pow_left (show 2 ≤ 3 by decide) d)
+        rw [Int.natCast_pow, Int.natCast_pow] at this
+        exact this
+      have a1 := Int.mul_le_mul_of_nonneg_left h1 (Int.le_of_lt h2d)
+      have a2 := Int.mul_le_mul_of_nonneg_right h23
+        (Int.le_of_lt (Int.mul_pos (show (0 : Int) < 3 ^ t from Int.pow_pos (by decide)) hz))
+      have e1 : (2 : Int) ^ t * 2 ^ d * (3 ^ H * m) = 2 ^ d * (2 ^ t * (3 ^ H * m)) := by ac_rfl
+      have e2 : (3 : Int) ^ t * 3 ^ d * fit S t (3 ^ H * m)
+          = 3 ^ d * (3 ^ t * fit S t (3 ^ H * m)) := by ac_rfl
+      rw [e1, e2]
+      omega
+    · obtain ⟨q, m', hq1, hq2, hmm, hf⟩ := salto S H hR hQ himp m
+      have hrec := ih (t - q) (by omega) m' (by omega)
+      have ef : fit S (t - q) (3 ^ H * m') = fit S t (3 ^ H * m) := by
+        rw [← hf, ← fit_add, show t - q + q = t by omega]
+      rw [ef] at hrec
+      have hk1 : t / (P S H + 1) ≤ (t - q) / (P S H + 1) + 1 := by
+        rw [← Nat.add_div_right _ (Nat.succ_pos _)]
+        exact Nat.div_le_div_right (by omega)
+      have hk2 : (t - q) / (P S H + 1) ≤ t / (P S H + 1) := Nat.div_le_div_right (by omega)
+      generalize (t - q) / (P S H + 1) = k' at hrec hk1 hk2
+      generalize t / (P S H + 1) = k at hk1 hk2 ⊢
+      generalize fit S t (3 ^ H * m) = w at hrec ⊢
+      have hA : (0 : Int) ≤ 2 ^ P S H * (3 ^ k' * 3 ^ H) :=
+        Int.mul_nonneg (Int.le_of_lt (Int.pow_pos (by decide)))
+          (Int.mul_nonneg (Int.le_of_lt (Int.pow_pos (by decide))) (Int.le_of_lt h3H))
+      have r1 : (2 : Int) ^ P S H * (3 ^ k' * (3 ^ H * m')) = 2 ^ P S H * (3 ^ k' * 3 ^ H) * m' := by
+        ac_rfl
+      rw [r1] at hrec
+      by_cases hk : k = k'
+      · subst hk
+        have r2 : (2 : Int) ^ P S H * (3 ^ k * (3 ^ H * m)) = 2 ^ P S H * (3 ^ k * 3 ^ H) * m := by
+          ac_rfl
+        rw [r2]
+        exact Int.le_trans (Int.mul_le_mul_of_nonneg_left (by omega) hA) hrec
+      · have hkk : k = k' + 1 := by omega
+        subst hkk
+        have r3 : (2 : Int) ^ P S H * (3 ^ (k' + 1) * (3 ^ H * m))
+            = 2 ^ P S H * (3 ^ k' * 3 ^ H) * (3 * m) := by rw [Int.pow_succ]; ac_rfl
+        have r4 : (3 : Int) ^ P S H * (2 ^ (k' + 1) * w) = 2 * (3 ^ P S H * (2 ^ k' * w)) := by
+          rw [Int.pow_succ]; ac_rfl
+        have r5 : (2 : Int) ^ P S H * (3 ^ k' * 3 ^ H) * (2 * m')
+            = 2 * (2 ^ P S H * (3 ^ k' * 3 ^ H) * m') := by ac_rfl
+        have h9 := Int.mul_le_mul_of_nonneg_left hmm hA
+        rw [r5] at h9
+        rw [r3, r4]
+        omega
+
+/-- **Teorema N10-E (exponencial).** Con Q impar y positivo, toda órbita divergente
+    cumple, desde algún instante k0 y para todo t, con k = ⌊t/(P+1)⌋,
+        2^P·3^k·3^H ≤ 3^P·2^k·(g^(k0+t)(n) + 2a). -/
+theorem exponencial (a b H n : Nat)
+    (hR : RetornoEn (2 * a + 3 * b - 1) H) (hQ : 0 < Q (2 * a + 3 * b - 1) H)
+    (himp : Q (2 * a + 3 * b - 1) H % 2 = 1) (ht : TiendeInf (fun k => git a b k n)) :
+    ∃ k0, ∀ t : Nat,
+      2 ^ P (2 * a + 3 * b - 1) H * (3 ^ (t / (P (2 * a + 3 * b - 1) H + 1)) * 3 ^ H)
+        ≤ 3 ^ P (2 * a + 3 * b - 1) H
+          * (2 ^ (t / (P (2 * a + 3 * b - 1) H + 1)) * (git a b (t + k0) n + 2 * a)) := by
+  obtain ⟨k0, m, hm, e⟩ := (diverge_iff_alcanza a b H n hR hQ).mp ht
+  refine ⟨k0, fun t => ?_⟩
+  have h1 := exp_y _ H hR hQ himp t m hm
+  rw [← e, puente_iter, ← git_add, e] at h1
+  generalize P (2 * a + 3 * b - 1) H = p0 at *
+  generalize t / (p0 + 1) = k at *
+  generalize git a b (t + k0) n = w at *
+  have h2p : (0 : Int) ≤ 2 ^ p0 := Int.le_of_lt (Int.pow_pos (by decide))
+  have h3p : (0 : Int) ≤ 3 ^ p0 := Int.le_of_lt (Int.pow_pos (by decide))
+  have h3k : (0 : Int) ≤ 3 ^ k := Int.le_of_lt (Int.pow_pos (by decide))
+  have h2k : (0 : Int) ≤ 2 ^ k := Int.le_of_lt (Int.pow_pos (by decide))
+  have h3H : (0 : Int) ≤ 3 ^ H := Int.le_of_lt (Int.pow_pos (by decide))
+  have a1 : (3 : Int) ^ H * 1 ≤ 3 ^ H * m := Int.mul_le_mul_of_nonneg_left (by omega) h3H
+  rw [Int.mul_one] at a1
+  have a2 := Int.mul_le_mul_of_nonneg_left (Int.mul_le_mul_of_nonneg_left a1 h3k) h2p
+  have a3 := Int.mul_le_mul_of_nonneg_left (Int.mul_le_mul_of_nonneg_left
+    (show (w : Int) + 2 * a - 1 ≤ w + 2 * a by omega) h2k) h3p
+  have a4 := Int.le_trans a2 (Int.le_trans h1 a3)
+  apply Int.ofNat_le.mp
+  rw [Int.natCast_mul, Int.natCast_mul, Int.natCast_mul, Int.natCast_mul, Int.natCast_pow,
+    Int.natCast_pow, Int.natCast_pow, Int.natCast_pow, Int.natCast_pow]
+  exact a4
+
+/-- **Cota superior general.** Para todo a, b, n, t:
+    g^t(n) + 2a + 2b ≤ (3/2)^t·(n + 2a + 2b). -/
+theorem cota_superior (a b n t : Nat) :
+    2 ^ t * (git a b t n + 2 * a + 2 * b) ≤ 3 ^ t * (n + 2 * a + 2 * b) := by
+  induction t with
+  | zero => exact Nat.le_refl _
+  | succ t ih =>
+    have h1 : 2 * (g a b (git a b t n) + 2 * a + 2 * b) ≤ 3 * (git a b t n + 2 * a + 2 * b) := by
+      unfold g; split <;> omega
+    have h2 := Nat.mul_le_mul_left (2 ^ t) h1
+    have e1 : 2 ^ (t + 1) * (git a b (t + 1) n + 2 * a + 2 * b)
+        = 2 ^ t * (2 * (g a b (git a b t n) + 2 * a + 2 * b)) := by
+      show 2 ^ (t + 1) * (g a b (git a b t n) + 2 * a + 2 * b) = _
+      rw [Nat.pow_succ, Nat.mul_assoc]
+    have e2 : 2 ^ t * (3 * (git a b t n + 2 * a + 2 * b))
+        = 3 * (2 ^ t * (git a b t n + 2 * a + 2 * b)) := by ac_rfl
+    have e3 : 3 ^ (t + 1) * (n + 2 * a + 2 * b) = 3 * (3 ^ t * (n + 2 * a + 2 * b)) := by
+      rw [Nat.pow_succ]; ac_rfl
+    rw [e1, e3]
+    omega
+
+end GAB10

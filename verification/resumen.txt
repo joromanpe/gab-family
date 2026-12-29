@@ -1,0 +1,37 @@
+GAB R1 y R2 · verificadores · 2026-12-26 23:11
+GAB_N1: 15 nombres, 11081 declaraciones. Uses axioms: propext, Classical.choice, Quot.sound
+GAB_N1         Lean 4.37      ACEPTA
+GAB_N1         Lean Paranoid  ACEPTA
+GAB_N1         Nanoda         ACEPTA
+GAB_N1         ConLeche       ACEPTA
+GAB_N1         ConRon         ACEPTA
+GAB_N1         Lean4Lean 4.30 SIN VEREDICTO, código 139
+GAB_N2: 38 nombres, 1693 declaraciones. Uses axioms: propext, Quot.sound
+GAB_N2         Lean 4.37      ACEPTA
+GAB_N2         Lean Paranoid  ACEPTA
+GAB_N2         Nanoda         ACEPTA
+GAB_N2         ConLeche       ACEPTA
+GAB_N2         ConRon         ACEPTA
+GAB_N2         Lean4Lean 4.30 ACEPTA (se cerró mal, repetido con --fresh)
+GAB_N3: 50 nombres, 1777 declaraciones. Uses axioms: propext, Quot.sound
+GAB_N3         Lean 4.37      ACEPTA
+GAB_N3         Lean Paranoid  ACEPTA
+GAB_N3         Nanoda         ACEPTA
+GAB_N3         ConLeche       ACEPTA
+GAB_N3         ConRon         ACEPTA
+GAB_N3         Lean4Lean 4.30 ACEPTA (se cerró mal, repetido con --fresh)
+GAB_R1_criba: 514 nombres, 4083 declaraciones. Uses axioms: propext, Classical.choice, Quot.sound
+GAB_R1_criba   Lean 4.37      ACEPTA
+GAB_R1_criba   Lean Paranoid  ACEPTA
+GAB_R1_criba   Nanoda         ACEPTA
+GAB_R1_criba   ConLeche       ACEPTA
+GAB_R1_criba   ConRon         ACEPTA
+GAB_R1_criba   Lean4Lean 4.30 ACEPTA (se cerró mal, repetido con --fresh)
+Malo           Lean 4.37      RECHAZA
+Malo           Lean Paranoid  RECHAZA
+Malo           Nanoda         RECHAZA
+Malo           ConLeche       RECHAZA
+Malo           ConRon         RECHAZA
+Malo           Lean4Lean 4.30 RECHAZA
+Módulos aceptados: 23 de 24 comprobaciones (4 módulos x 6 verificadores)
+Prueba falsa rechazada por: 6 de 6

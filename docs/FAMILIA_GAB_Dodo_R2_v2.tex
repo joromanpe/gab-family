@@ -1,0 +1,164 @@
+\documentclass[11pt,a4paper]{article}
+\usepackage[margin=24mm,top=25mm,bottom=25mm,headheight=16pt]{geometry}
+\usepackage{amsmath,fontspec,unicode-math,xcolor,booktabs,fancyhdr}
+\setmainfont{Latin Modern Roman}
+\setsansfont{Lato}
+\setmathfont{Latin Modern Math}
+\definecolor{ink}{HTML}{152F46}
+\definecolor{green}{HTML}{006D64}
+\definecolor{line}{HTML}{A9BFCA}
+\pagestyle{fancy}\fancyhf{}
+\fancyhead[L]{\sffamily\small\color{green}\textbf{FAMILIA GAB}\quad / \quad DINÁMICA DISCRETA}
+\fancyhead[R]{\sffamily\small\color{ink}DODO \quad R2}
+\fancyfoot[L]{\sffamily\small\color{ink}Nota de investigación para revisión \enspace · \enspace 23 de diciembre de 2026}
+\fancyfoot[R]{\sffamily\bfseries\color{green}\thepage}
+\renewcommand{\headrulewidth}{0.45pt}
+\newcommand{\tit}[2]{\par{\sffamily\bfseries\color{green}\small #1\par}\vspace{2pt}{\sffamily\bfseries\color{ink}\fontsize{21}{25}\selectfont #2\par}\vspace{7pt}}
+\newcommand{\sub}[1]{\par\vspace{6pt}{\sffamily\bfseries\large\color{green}#1\par}\nobreak}
+\newcommand{\key}[1]{{\sffamily\bfseries\color{ink}#1}}
+\newcommand{\Z}{\mathbb Z}
+\newcommand{\ord}{\nu_2}
+\newcommand{\esc}{\dagger}
+\setlength{\parindent}{0pt}\setlength{\parskip}{5pt}
+\setlength{\abovedisplayskip}{5pt}\setlength{\belowdisplayskip}{5pt}
+\setlength{\emergencystretch}{2em}
+\linespread{1.09}
+\hyphenpenalty=9500
+\raggedbottom
+\begin{document}
+\tit{01 \quad RESULTADO PRINCIPAL}{Cuencas infinitas de densidad cero}
+Para enteros $a,b\ge0$ y $n\ge1$ sea $s=2a+3b$. Estudiamos
+\[
+g_{a,b}(n)=
+\begin{cases}
+\lfloor3n/2\rfloor+a & n\ \text{impar},\\
+\lfloor2n/3\rfloor+b & n\ \text{par}.
+\end{cases}
+\]
+En los regímenes de ruptura y escalera, R1 prueba que escapa un conjunto de semillas de densidad natural uno. Llamaremos \emph{excepcionales} a las semillas restantes. Todas llegan a ciclos. La pregunta era si su número es siempre finito.
+
+\key{Teorema [D].} Sea $s=2a+3b\ge4$. Hay infinitos parámetros con cuencas excepcionales infinitas, tanto en el escape exponencial como en el lineal. Para cada parámetro con retorno existe un procedimiento finito que decide la cuestión. Si la altura máxima $H$ del primer retorno es 1 o 2, las excepciones son siempre finitas. También lo son para $H=3$ y $s$ impar.
+
+\sub{Un contraejemplo que se puede comprobar a mano}
+Tomemos $(a,b)=(0,220)$, luego $s=660$. En la variable original $n$ se tiene
+\[
+1389\to2083\to3124\to2302\to1754\to1389.
+\]
+Pongamos $t_0=1232$, $t_{j+1}=\lceil 3t_j/2\rceil$ y $n_j=660+2t_j$. Entonces $n_0=3124$ y, para todo $j\ge0$,
+\[
+g(n_{j+1})=660+\left\lfloor4\lceil3t_j/2\rceil/3\right\rfloor=660+2t_j=n_j.
+\]
+La última igualdad vale tanto para $t_j$ par como impar. La sucesión crece estrictamente. Por tanto el ciclo tiene infinitas preimágenes iteradas. Por ejemplo, $8976\to6204\to4356\to3124$ ilustra las primeras tres preimágenes. El certificado de la página 5 prueba que el escape es exponencial para casi toda semilla.
+
+\sub{Qué aporta el criterio}
+Para $H\ge3$ basta buscar una órbita que llegue a un ciclo desde un intervalo explícito de impares. Si existe, se construyen preimágenes crecientes sin límite. Si no existe, se obtiene una cota para todas las excepciones. El criterio se puede aplicar a cada ciclo por separado.
+
+\key{Alcance.} [D] indica una demostración matemática y [E] un cálculo finito ejecutado. Esta nota complementa R1, incluida en el paquete. Sus enunciados principales están formalizados en Lean~4, con las tasas escritas como desigualdades de enteros. Está pendiente de revisión humana especializada y de estudio bibliográfico. No se afirma una consecuencia para la conjetura de Collatz.
+\newpage
+\tit{02 \quad PREPARACIÓN}{Del retorno a una aplicación en los impares}
+Sea $S=s-1$ y $y=n+2a-1$. El dominio $y\ge2a$ es invariante porque $g(n)\ge1$. Si $y=0$ hay un punto fijo que se trata aparte. Para $y>0$ las dos ramas reales son
+\[
+h(y)=\left\lfloor(2y+S)/3\right\rfloor\quad(y\text{ impar}),\qquad
+u(y)=3y/2\quad(y\text{ par}).
+\]
+Trabajamos con $s\ge4$ en un régimen de retorno. Las decisiones sobre infinitud no varían al recortar un número finito de entradas iniciales por la condición $y\ge2a$.
+
+\sub{Resultados utilizados de R1}
+Desde $c_0=0$ se calcula $p_k=h(c_{k-1})$, $r=\ord(p_k)$, donde $\ord$ es el exponente de 2 en un entero positivo. Si $r<k$, se pone $c_k=p_k+c_r$. El instante de la primera subida de $k$ a $k+1$ es $T_k=T_{k-1}+1+r+T_r$ con $T_0=0$. El primer $k$ con $r\ge k$ da $H=k$ y $Q=p_H/2^H$. La duración del retorno es $P=T_{H-1}+1+H$. Si $Q$ es impar hay ruptura, si es par hay escalera. Los $c_i$ con $1\le i<H$ son impares. Si antes se repite un $c_i$ positivo hay ciclo ascendente y queda fuera de este problema.
+
+Por el lema de traslación de R1, si $v=\ord(y)<H$, la órbita real alcanza el impar $w=y+c_v$. Si $2^H\mid y$, la órbita escapa. En consecuencia, desde cualquier impar $w$ se puede iterar
+\[
+x=h(w),\qquad G(w)=
+\begin{cases}
+\esc & 2^H\mid x,\\
+x+c_{\ord(x)} & 2^H\nmid x .
+\end{cases}
+\]
+El símbolo $\esc$ certifica escape. Cada flecha ordinaria de $G$ representa uno o más pasos reales. No se requiere que sea el primer regreso a un impar.
+
+\sub{Un intervalo invariante [D]}
+Sean $C=\max_{0\le i<H}c_i$ y $R=S+3C$. Cuando $G(w)\ne\esc$,
+\[
+\frac{2w+S-2}{3}\le G(w)\le\frac{2w+S+3C}{3}=\frac{2w+R}{3}.
+\]
+Así $G(w)<w$ para $w>R$ y los impares positivos hasta $R$ se mantienen en el intervalo o escapan. Evitar $\esc$ equivale a acabar en ciclo. En efecto, se repite un impar en tiempo finito y, con él, toda su órbita real.
+
+\key{Precisión.} La cota $S+2C$ de R1 corresponde a aplicar primero la traslación y después $h$. Aquí se aplica primero $h$, de modo que la cota utilizada para $G$ es $S+3C$.
+\newpage
+\tit{03 \quad DEMOSTRACIÓN}{Cómo prolongar las preimágenes}
+Para $H\ge2$, sea $W$ el conjunto de todos los impares positivos si $s$ es par. Si $s$ es impar, definimos $p=s-2$ y tomamos los impares positivos $w\equiv p\pmod4$.
+
+\sub{Parámetro par}
+Escribamos $w=S+2t>S$. El impar $w'=S+2\lceil3t/2\rceil$ es estrictamente mayor que $w$ y satisface $h(w')=w$, luego $G(w')=w$. La fórmula se puede repetir indefinidamente.
+
+\sub{Parámetro impar}
+Como $H\ge2$, $c_1=\lfloor S/3\rfloor$ es impar. Esta condición junto con la imparidad de $s$ da $s\equiv5\pmod6$. Por tanto $A=c_1=(s-2)/3$, $A\equiv s\pmod4$ y $p=3A$.
+
+Para $w$ impar, $h(w)$ omite la clase $s\bmod4$. En efecto, si $x=h(w)$, entonces $2w+S-3x\in\{0,1,2\}$, y para $x\equiv s$ ese resto sería $3\bmod4$. Por inducción $c_i\equiv p\pmod4$ para $2\le i<H$. Si $p_i$ es impar se usa la clase omitida, si su valoración es 1 se suma $A$ a un valor $2\bmod4$, y si es mayor se suma un $c_r\equiv p$. El mismo argumento da $G(w)\in W$ para todo impar que no vaya a $\esc$.
+
+Cuando $H\ge3$, $8\mid h(c_{H-1})$ y $c_{H-1}\equiv p\pmod4$. Por ello $3s-5\equiv2c_{H-1}+S\bmod8$ debe pertenecer a $\{0,1,2\}\bmod8$. Resulta $s\equiv5,7\bmod8$, de modo que $B=\lfloor s/4\rfloor$ es impar.
+
+\sub{Dos ramas inversas [D]}
+Para $w=p+4t>R$, las dos entradas candidatas son
+\[
+z_0=p+6t,\qquad z_1=p+6t-2B.
+\]
+Se tiene $h(z_0)=w$ y $h(z_1)=w-A$. Para la segunda igualdad el resto es $1+3A-4B=s-1-4B\in\{0,2\}$. Como $w-A\equiv2\bmod4$, ambas dan $G(z_i)=w$. Además $z_i\ge(3w-R)/2>w$.
+
+Si $H\ge3$, la elección $i=t\bmod2$ hace $z_i\equiv p\pmod4$ porque $B$ es impar. Esto permite reiterar la construcción en $W$. En la rama 1 se verifican directamente los tres pasos $z_1\to w-A\to3(w-A)/2\to w$.
+\sub{Cuántas semillas garantiza la construcción}
+Sea $w_0>R$ un testigo excepcional en $W$ con $H\ge3$. En ambas paridades, los términos construidos cumplen $w_j<w_{j+1}\le(3w_j+2)/2\le2w_j$. Así se obtienen al menos $1+\lfloor\log_2(Y/w_0)\rfloor$ semillas de la misma cuenca hasta $Y\ge w_0$ en coordenada $y$. La densidad cero de R1 es compatible con este crecimiento.
+\newpage
+\tit{04 \quad TEOREMA DE DECISIÓN}{Cuándo basta un intervalo finito}
+\key{Criterio para $H\ge3$ [D].} La cuenca de un ciclo real es infinita si y solo si contiene un $w\in W$ tal que
+\[
+\boxed{R<w\le\lfloor3R/2\rfloor.}
+\]
+Aquí se entiende la cuenca en coordenada $y$. Al comprobar el conjunto de todas las excepciones basta que $G$ evite $\esc$ desde alguno de esos $w$.
+
+Si se encuentra el testigo, la página 3 construye infinitas preimágenes. Recíprocamente, una cuenca infinita admite $y$ arbitrariamente grandes. El paso a $w=y+c_v$ y luego a $G(w)\in W$ conserva la falta de cota superior. Por descenso hay un último $z>R$ antes de entrar en el intervalo invariante. Como $G(z)\le R$, la desigualdad inferior de la página 2 da $2z\le3R-S+2<3R$. Esto prueba la equivalencia. Si no hay testigo, cada $G(w)$ de esa cuenca es a lo sumo $R$, luego también $y\le 3R/2$. Basta iterar hasta $\esc$ o repetición.
+
+\sub{Alturas 1 y 2, y altura 3 con parámetro impar}
+\key{Altura 1.} Los pares positivos escapan. Por encima de $S$, un impar desciende bajo $h$ y solo puede llegar a $[1,S]$ desde $S+1$. En ese caso $S$ es par y se llega al propio $S$, que escapa. Por tanto $y\le S$ para toda excepción.
+
+\key{Altura 2, $s$ par.} Para un impar, $h$ omite la clase $2-s\bmod4$, por el mismo cálculo del resto. Como $4\mid h(c_1)$, se tiene $s\equiv0\bmod4$. La clase omitida es 2, así que cada paso ordinario de $G$ es $h$ y termina en impar. El argumento anterior acota esos impares por $S$.
+
+\key{Altura 2 con $s$ impar, o altura 3 con $s$ impar.} En $W$ solo se usan las ramas 0 y 1 si no se escapa. Para $H=3$, esto se debe a que $2w+S\equiv3s-5\equiv0,2\bmod8$. Si $4\mid h(w)$, el resto entre 0 y 2 obliga a $8\mid h(w)$.
+
+Escribiendo $w=p+4t$, cada flecha ordinaria en $W$ cumple $3t'=2t+iB$, $i\in\{0,1\}$. En efecto, para $x=h(w)$ se tiene $x=p+4t^\prime-iA$. El resto $2w+S-3x$ vale 1 si $i=0$ y $s-1-4B$ si $i=1$, como se ve módulo 4. Sea $e=\ord(B)$, $d=2^e$. Tras $e$ pasos, $d\mid t$ y así sigue. En ese subconjunto cada salida tiene a lo sumo una entrada, pues $3(t'/d)=2(t/d)+i(B/d)$ determina $i$ por paridad. Una órbita eventualmente periódica allí ya es periódica, por unicidad hacia atrás. Queda por tanto bajo $R$. Como $G(w)\ge 2w/3$, incluyendo el primer paso a $W$ obtenemos $y\le(3/2)^{e+1}R$.
+\newpage
+\tit{05 \quad FAMILIAS Y COMPROBACIONES}{Dos progresiones infinitas}
+\key{Proposición [D].} Para todo $k\ge0$, los parámetros $s=660+2592k$ y $s=720+2592k$ tienen una cuenca infinita. En la primera progresión el escape es exponencial para casi toda semilla. En la segunda es lineal por fases.
+
+Sea $x_i=h^i(0)$. Los valores iniciales y su variación por unidad de $k$ se obtienen directamente con el suelo.
+\begin{center}
+\begin{tabular}{lrrrrr}
+\toprule
+$s$ & $x_1$ & $x_2$ & $x_3$ & $x_4$ & $m$\\
+\midrule
+660 &219&365&463&528&347\\
+720 &239&399&505&576&379\\
+Incremento &864&1440&1824&2080&1368\\
+\bottomrule
+\end{tabular}
+\end{center}
+Los tres primeros son impares, $H=4$ y $Q=x_4/16$ es $33+130k$ o $36+130k$. Así se distingue la ruptura de la escalera. Además $2x_2+S=4m+1$ y $m$ es impar. En coordenada $y$ se comprueba el ciclo
+\[
+4m\to6m\to9m\to6m+x_1\to4m+x_2\to4m .
+\]
+Como $9m>S$ es impar, la primera fórmula de la página 3 da una sucesión infinita de preimágenes. El ciclo entero queda en el dominio para cualquier representante, pues su mínimo es al menos $s\ge2a$. Para $9m$ las preimágenes construidas crecen a lo sumo por un factor $3/2$ por paso. La cota superior de R1 sigue siendo sublineal.
+
+\sub{Verificación por dos métodos [E]}
+Se clasificaron los parámetros de retorno hasta $s=1500$. En cada caso finito se reconstruyó la cuenca entera cerrando los ciclos por preimágenes reales. En cada caso infinito se comprobó el ciclo y se verificaron 60 preimágenes crecientes. La construcción inductiva garantiza que la cadena continúa indefinidamente.
+\begin{center}
+\begin{tabular}{lrrrr}
+\toprule
+Régimen & Finita & Infinita & Primer $s$ infinito & Testigo $w$\\
+\midrule
+Ruptura &488&16&143&1133\\
+Escalera &486&15&252&693\\
+\bottomrule
+\end{tabular}
+\end{center}
+En $s=143$ se obtiene $H=8$, $R=1129$ y $P=32$. Para $s=252$ se obtiene $H=3$, $R=668$ y $P=6$. Los testigos son valores de $y$. En los representantes canónicos corresponden a $n=1132$ y $n=694$. Las columnas cuentan parámetros según sea finito o infinito el conjunto total de excepciones.
+\end{document}
