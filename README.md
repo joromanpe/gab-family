@@ -16,7 +16,7 @@ g(n) = floor(3n/2) + a   if n is odd
 g(n) = floor(2n/3) + b   if n is even
 ```
 
-Everything depends on the single number s = 2a + 3b. Seen as a map with six branches modulo 6, the product of the multipliers is 6⁶ = d^d, so going up and going down would cancel exactly if every residue class were visited equally often. That is what "balanced" means here. The case s = 1, which no pair (a, b) gives, is the example of Chris Smyth (1993) in Matthews' survey, where every orbit ends in a cycle.
+In the shifted variable y = n + 2a − 1 the rule depends only on the single number s = 2a + 3b; a enters only through the shift and the starting point. Seen as a map with six branches modulo 6, the product of the multipliers is 6⁶ = d^d, so the multiplying factors 3/2 and 2/3 would cancel exactly, in geometric mean, if every residue class were visited equally often. That is what "balanced" means here. The case s = 1, which no pair (a, b) gives, is the example of Chris Smyth (1993) in Matthews' survey, where every orbit ends in a cycle.
 
 ## A case you can check by hand
 
@@ -37,21 +37,21 @@ For s ≥ 4, a short recurrence decides everything. Start with c₀ = 0. For k =
 | A | Dichotomy | With a return, the orbits that go to infinity have Banach density one and the others end in finitely many cycles. Without a return, every orbit ends in a cycle. |
 | B | Finite certificate | A return, if any, comes before height 4(s−1). Otherwise a repetition cᵢ = cₖ certifies that none exists. |
 | C | Size of the exceptions | With a return, at most O(X^α) orbits starting in any interval of length X fail to go to infinity, with α = log(3^H − 1)/log(3^H) < 1. |
-| D | Speed | Every escaping orbit grows linearly or exponentially, depending on the parity of p_H/2^H. |
-| E | Infinite basins | For H ≤ 2 the exceptions are finitely many. For H ≥ 3 there is a finite test that decides whether a cycle attracts infinitely many starting values. |
-| F | Infinitely many such maps | For s = 660 + 2592k and s = 720 + 2592k some cycle has an infinite basin of density zero. For a = 0, b = 220 it is 1389 → 2083 → 3124 → 2302 → 1754. |
+| D | Speed | With a return, every escaping orbit grows linearly if p_H/2^H is even and at least exponentially if it is odd. |
+| E | Infinite basins | For H ≤ 2 the exceptions are finitely many. For H ≥ 3 there is a finite test, for each cycle, of whether it attracts infinitely many starting values. A finite procedure also decides, for each map with a return, whether its exceptions are infinitely many. |
+| F | Infinitely many such maps | For s = 660 + 2592k and s = 720 + 2592k some cycle has an infinite basin of density zero. For a = 0, b = 220 it is 1389 → 2083 → 3124 → 2302 → 1754 → 1389. |
 
-The small values are different: for s = 0, 2 and 3 every orbit ends in a cycle, and for s = 2 and 3 there are infinitely many 2-cycles. For s = 2 and 3 the first statement has a short proof by hand and is not in Lean; the infinitely many 2-cycles are.
+The small values are different: for s = 0, 2 and 3 every orbit ends in a cycle, and for s = 2 and 3 there are infinitely many 2-cycles. For s = 2 and 3 there is a return, but with p_H = 0, so nothing escapes.
 
 **Where to find each result in Lean** (all in `lean/GAB_R1_criba.lean`):
 
 | | Main theorems |
 |---|---|
 | A | `GAB5.clasificacion`, `GAB9.ley_cero_uno_banach`, `GABR2.ascendente_todo_ciclos` |
-| B | `GAB7.altura_lt`, `GAB7.clasificacion_decidible`, `GABR2.certificado_valido` |
+| B | `GAB7.altura_lt`, `GAB7.clasificacion_decidible`, `GABR2.repeticion`, `GABR2.certificado_valido` |
 | C | `GAB8.excepciones_fuerte`, `GAB9.excepciones_intervalo` |
 | D | `GAB10.lineal_dos_lados`, `GABR6.cota_primera_entrada` |
-| E | `GAB11.criterio_testigo`, `GABR3.excepciones_correcta` |
+| E | `GAB12.excepciones_finitas`, `GAB11.criterio_testigo`, `GABR3.excepciones_correcta` |
 | F | `GAB13.familia_660`, `GAB13.familia_720` |
 
 Lean works with integer inequalities. The forms with logarithms and O(X^α) follow from them in one or two steps.
@@ -66,7 +66,8 @@ The detailed statements, with all hypotheses, are in the manuscripts in `docs/`.
 | Axiom queries, only `propext`, `Classical.choice`, `Quot.sound` | 212 of 212 |
 | SHA-256 of the 28 frozen files | 28 of 28 |
 | Six proof checkers on the 4 modules that cover all 24: Lean 4.37, Lean paranoid, Nanoda, ConLeche, ConRon and Lean4Lean 4.30. The first two share Lean's own kernel. The other four are external programs, but not fully independent of each other: ConRon is a port of ConLeche, and Lean4Lean a port of the official kernel | 24 of 24 accepted |
-| The same six checkers on a deliberately false proof | rejected by all 6 |
+| A seventh run, `leanchecker` 4.30, which also uses Lean's own kernel, on the same 4 modules | 4 of 4 accepted |
+| The first six checkers on a deliberately false proof | rejected by all 6 |
 | Blind readings of main statements by a second AI | 6 of 6 |
 
 No module uses `sorry`, `native_decide` or extra axioms.

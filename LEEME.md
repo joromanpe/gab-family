@@ -16,7 +16,7 @@ g(n) = floor(3n/2) + a   si n es impar
 g(n) = floor(2n/3) + b   si n es par
 ```
 
-Todo depende de un solo número, s = 2a + 3b. Vista como función de seis ramas módulo 6, el producto de los multiplicadores es 6⁶ = d^d: subir y bajar se compensarían exactamente si todos los restos se visitaran por igual. Eso significa aquí «equilibrada». El caso s = 1, que no sale con ningún par (a, b), es el ejemplo de Chris Smyth (1993) recogido por Matthews, en el que todas las órbitas acaban en un ciclo.
+En la variable desplazada y = n + 2a − 1, la regla depende de un solo número, s = 2a + 3b; a solo interviene en el desplazamiento y en el punto de partida. Vista como función de seis ramas módulo 6, el producto de los multiplicadores es 6⁶ = d^d: los factores 3/2 y 2/3 se compensarían exactamente, en media geométrica, si todos los restos se visitaran por igual. Eso significa aquí «equilibrada». El caso s = 1, que no sale con ningún par (a, b), es el ejemplo de Chris Smyth (1993) recogido por Matthews, en el que todas las órbitas acaban en un ciclo.
 
 ## Un caso que se comprueba a mano
 
@@ -37,21 +37,21 @@ Para s ≥ 4, una recurrencia corta lo decide todo. Se empieza con c₀ = 0. Par
 | A | Dicotomía | Con retorno, las órbitas que se van a infinito tienen densidad de Banach uno y las demás acaban en un número finito de ciclos. Sin retorno, todas acaban en ciclos. |
 | B | Certificado finito | Si hay retorno, llega antes de la altura 4(s−1). Si no, una repetición cᵢ = cₖ lo certifica. |
 | C | Cuántas excepciones | Con retorno, de los números de cualquier intervalo de longitud X, como mucho del orden de X^α no se van a infinito, con α = log(3^H − 1)/log(3^H) < 1. |
-| D | Velocidad | Toda órbita que escapa crece de forma lineal o exponencial, según la paridad de p_H/2^H. |
-| E | Cuencas infinitas | Con H ≤ 2 las excepciones son finitas. Con H ≥ 3 hay una prueba finita que decide si un ciclo atrae infinitos valores iniciales. |
-| F | Infinitas funciones así | Para s = 660 + 2592k y s = 720 + 2592k hay un ciclo con cuenca infinita de densidad cero. Con a = 0 y b = 220 es 1389 → 2083 → 3124 → 2302 → 1754. |
+| D | Velocidad | Con retorno, toda órbita que escapa crece de forma lineal si p_H/2^H es par y al menos exponencial si es impar. |
+| E | Cuencas infinitas | Con H ≤ 2 las excepciones son finitas. Con H ≥ 3 hay una prueba finita, para cada ciclo, de si atrae infinitos valores iniciales. Un procedimiento finito decide además, para cada función con retorno, si sus excepciones son infinitas. |
+| F | Infinitas funciones así | Para s = 660 + 2592k y s = 720 + 2592k hay un ciclo con cuenca infinita de densidad cero. Con a = 0 y b = 220 es 1389 → 2083 → 3124 → 2302 → 1754 → 1389. |
 
-Los valores pequeños son distintos: para s = 0, 2 y 3 todas las órbitas acaban en ciclos, y para s = 2 y 3 hay infinitos ciclos de dos elementos. Que con s = 2 y 3 todas acaben en ciclos tiene una demostración corta a mano y no está en Lean; los infinitos ciclos sí.
+Los valores pequeños son distintos: para s = 0, 2 y 3 todas las órbitas acaban en ciclos, y para s = 2 y 3 hay infinitos ciclos de dos elementos. Con s = 2 y 3 hay retorno, pero con p_H = 0, y por eso nada escapa.
 
 **Dónde está cada resultado en Lean** (todo en `lean/GAB_R1_criba.lean`):
 
 | | Teoremas principales |
 |---|---|
 | A | `GAB5.clasificacion`, `GAB9.ley_cero_uno_banach`, `GABR2.ascendente_todo_ciclos` |
-| B | `GAB7.altura_lt`, `GAB7.clasificacion_decidible`, `GABR2.certificado_valido` |
+| B | `GAB7.altura_lt`, `GAB7.clasificacion_decidible`, `GABR2.repeticion`, `GABR2.certificado_valido` |
 | C | `GAB8.excepciones_fuerte`, `GAB9.excepciones_intervalo` |
 | D | `GAB10.lineal_dos_lados`, `GABR6.cota_primera_entrada` |
-| E | `GAB11.criterio_testigo`, `GABR3.excepciones_correcta` |
+| E | `GAB12.excepciones_finitas`, `GAB11.criterio_testigo`, `GABR3.excepciones_correcta` |
 | F | `GAB13.familia_660`, `GAB13.familia_720` |
 
 Lean trabaja con desigualdades entre enteros. Las formas con logaritmos y O(X^α) salen de ellas en uno o dos pasos.
@@ -66,7 +66,8 @@ Los enunciados exactos, con todas las hipótesis, están en los manuscritos de `
 | Consultas de axiomas, solo `propext`, `Classical.choice` y `Quot.sound` | 212 de 212 |
 | Huellas SHA-256 de los 28 archivos congelados | 28 de 28 |
 | Seis verificadores sobre los 4 módulos que cubren los 24: Lean 4.37, Lean paranoico, Nanoda, ConLeche, ConRon y Lean4Lean 4.30. Los dos primeros usan el núcleo de Lean. Los otros cuatro son programas externos, pero no del todo independientes entre sí: ConRon es un traslado de ConLeche, y Lean4Lean, del núcleo oficial | 24 de 24 aceptados |
-| Los mismos seis sobre una demostración falsa a propósito | rechazada por los 6 |
+| Una séptima ejecución, `leanchecker` 4.30, que también usa el núcleo de Lean, sobre los mismos 4 módulos | 4 de 4 aceptados |
+| Los seis primeros sobre una demostración falsa a propósito | rechazada por los 6 |
 | Lecturas ciegas de los enunciados principales por otra IA | 6 de 6 |
 
 Ningún módulo usa `sorry`, `native_decide` ni axiomas propios.
