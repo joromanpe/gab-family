@@ -32,22 +32,24 @@ Por tanto, todos los n se van a infinito salvo n = 2.
 
 Para s ≥ 4, una recurrencia corta lo decide todo. Se empieza con c₀ = 0. Para k = 1, 2, … sea pₖ = floor((2cₖ₋₁ + s − 1)/3), y sea 2^r la mayor potencia de 2 que divide a pₖ. Si r < k, se pone cₖ = pₖ + c_r y se sigue. Si r ≥ k, hay *retorno* a la altura H = k.
 
+Todos los resultados de esta tabla suponen s ≥ 4. Las *excepciones* son los valores iniciales que no se van a infinito cuando hay retorno.
+
 | | Resultado | Dicho de forma sencilla |
 |---|---|---|
-| A | Dicotomía | Con retorno, las órbitas que se van a infinito tienen densidad de Banach uno y las demás acaban en un número finito de ciclos. Sin retorno, todas acaban en ciclos. |
-| B | Certificado finito | Si hay retorno, llega antes de la altura 4(s−1). Si no, una repetición cᵢ = cₖ lo certifica. |
+| A | Dicotomía | Con retorno, los valores iniciales cuyas órbitas se van a infinito tienen densidad de Banach uno, y todas las demás órbitas acaban en un número finito de ciclos. Sin retorno, todas acaban en ciclos, y también son un número finito. |
+| B | Certificado finito | Si hay retorno, llega antes de la altura 4(s−1). Si no lo hay, una repetición cᵢ = cₖ, como muy tarde en el nivel 10(s−1)⁴ + 1, lo certifica. |
 | C | Cuántas excepciones | Con retorno, de los números de cualquier intervalo de longitud X, como mucho del orden de X^α no se van a infinito, con α = log(3^H − 1)/log(3^H) < 1. |
 | D | Velocidad | Con retorno, toda órbita que escapa crece de forma lineal si p_H/2^H es par y al menos exponencial si es impar. |
-| E | Cuencas infinitas | Con H ≤ 2 las excepciones son finitas. Con H ≥ 3 hay una prueba finita, para cada ciclo, de si atrae infinitos valores iniciales. Un procedimiento finito decide además, para cada función con retorno, si sus excepciones son infinitas. |
-| F | Infinitas funciones así | Para s = 660 + 2592k y s = 720 + 2592k hay un ciclo con cuenca infinita de densidad cero. Con a = 0 y b = 220 es 1389 → 2083 → 3124 → 2302 → 1754 → 1389. |
+| E | Cuencas infinitas | Con H ≤ 2, y con H = 3 si s es impar, las excepciones son finitas. Con H ≥ 3 hay una prueba finita, para cada ciclo, de si atrae infinitos valores iniciales. Un procedimiento finito decide además, para cada función con retorno, si sus excepciones son infinitas. |
+| F | Infinitas funciones así | Para todo entero k ≥ 0, s = 660 + 2592k y s = 720 + 2592k tienen un ciclo con cuenca infinita de densidad cero. El escape es al menos exponencial en la primera familia y lineal en la segunda. Con a = 0 y b = 220 el ciclo es 1389 → 2083 → 3124 → 2302 → 1754 → 1389. |
 
-Los valores pequeños son distintos: para s = 0, 2 y 3 todas las órbitas acaban en ciclos, y para s = 2 y 3 hay infinitos ciclos de dos elementos. Con s = 2 y 3 hay retorno, pero con p_H = 0, y por eso nada escapa.
+Los valores pequeños son distintos: para s = 0, 2 y 3 todas las órbitas acaban en ciclos, y para s = 2 y 3 hay infinitos ciclos de dos elementos. Con s = 2 y 3 hay retorno, pero con p_H = 0, y por eso nada escapa. Que ahí todas las órbitas acaben en ciclos se deduce también de `GAB7.clasificacion_decidible`.
 
 **Dónde está cada resultado en Lean** (todo en `lean/GAB_R1_criba.lean`):
 
 | | Teoremas principales |
 |---|---|
-| A | `GAB5.clasificacion`, `GAB9.ley_cero_uno_banach`, `GABR2.ascendente_todo_ciclos` |
+| A | `GAB5.clasificacion`, `GAB9.ley_cero_uno_banach`, `GABR2.ascendente_todo_ciclos`, `GAB5.ciclos_finitos`, `GAB10.ciclos_finitos_retorno` |
 | B | `GAB7.altura_lt`, `GAB7.clasificacion_decidible`, `GABR2.repeticion`, `GABR2.certificado_valido` |
 | C | `GAB8.excepciones_fuerte`, `GAB9.excepciones_intervalo` |
 | D | `GAB10.lineal_dos_lados`, `GABR6.cota_primera_entrada` |

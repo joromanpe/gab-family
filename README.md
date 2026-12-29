@@ -32,22 +32,24 @@ So every n goes to infinity except n = 2.
 
 For s ≥ 4, a short recurrence decides everything. Start with c₀ = 0. For k = 1, 2, … let pₖ = floor((2cₖ₋₁ + s − 1)/3) and let 2^r be the largest power of 2 dividing pₖ. If r < k, put cₖ = pₖ + c_r and continue. If r ≥ k, this is a *return* at height H = k.
 
+All the results in this table assume s ≥ 4. The *exceptions* are the starting values that do not go to infinity when there is a return.
+
 | | Result | In plain words |
 |---|---|---|
-| A | Dichotomy | With a return, the orbits that go to infinity have Banach density one and the others end in finitely many cycles. Without a return, every orbit ends in a cycle. |
-| B | Finite certificate | A return, if any, comes before height 4(s−1). Otherwise a repetition cᵢ = cₖ certifies that none exists. |
+| A | Dichotomy | With a return, the starting values whose orbits go to infinity have Banach density one, and all other orbits end in finitely many cycles. Without a return, every orbit ends in a cycle, and again there are finitely many cycles. |
+| B | Finite certificate | A return, if any, comes before height 4(s−1). If there is none, a repetition cᵢ = cₖ at or before level 10(s−1)⁴ + 1 certifies it. |
 | C | Size of the exceptions | With a return, at most O(X^α) orbits starting in any interval of length X fail to go to infinity, with α = log(3^H − 1)/log(3^H) < 1. |
 | D | Speed | With a return, every escaping orbit grows linearly if p_H/2^H is even and at least exponentially if it is odd. |
-| E | Infinite basins | For H ≤ 2 the exceptions are finitely many. For H ≥ 3 there is a finite test, for each cycle, of whether it attracts infinitely many starting values. A finite procedure also decides, for each map with a return, whether its exceptions are infinitely many. |
-| F | Infinitely many such maps | For s = 660 + 2592k and s = 720 + 2592k some cycle has an infinite basin of density zero. For a = 0, b = 220 it is 1389 → 2083 → 3124 → 2302 → 1754 → 1389. |
+| E | Infinite basins | For H ≤ 2, and for H = 3 with s odd, the exceptions are finitely many. For H ≥ 3 there is a finite test, for each cycle, of whether it attracts infinitely many starting values. A finite procedure also decides, for each map with a return, whether its exceptions are infinitely many. |
+| F | Infinitely many such maps | For every integer k ≥ 0, s = 660 + 2592k and s = 720 + 2592k have a cycle with an infinite basin of density zero. Escape is at least exponential in the first family and linear in the second. For a = 0, b = 220 the cycle is 1389 → 2083 → 3124 → 2302 → 1754 → 1389. |
 
-The small values are different: for s = 0, 2 and 3 every orbit ends in a cycle, and for s = 2 and 3 there are infinitely many 2-cycles. For s = 2 and 3 there is a return, but with p_H = 0, so nothing escapes.
+The small values are different: for s = 0, 2 and 3 every orbit ends in a cycle, and for s = 2 and 3 there are infinitely many 2-cycles. For s = 2 and 3 there is a return, but with p_H = 0, so nothing escapes. That every orbit ends in a cycle there also follows from `GAB7.clasificacion_decidible`.
 
 **Where to find each result in Lean** (all in `lean/GAB_R1_criba.lean`):
 
 | | Main theorems |
 |---|---|
-| A | `GAB5.clasificacion`, `GAB9.ley_cero_uno_banach`, `GABR2.ascendente_todo_ciclos` |
+| A | `GAB5.clasificacion`, `GAB9.ley_cero_uno_banach`, `GABR2.ascendente_todo_ciclos`, `GAB5.ciclos_finitos`, `GAB10.ciclos_finitos_retorno` |
 | B | `GAB7.altura_lt`, `GAB7.clasificacion_decidible`, `GABR2.repeticion`, `GABR2.certificado_valido` |
 | C | `GAB8.excepciones_fuerte`, `GAB9.excepciones_intervalo` |
 | D | `GAB10.lineal_dos_lados`, `GABR6.cota_primera_entrada` |
