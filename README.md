@@ -16,11 +16,11 @@ g(n) = floor(3n/2) + a   if n is odd
 g(n) = floor(2n/3) + b   if n is even
 ```
 
-Everything depends on the single number s = 2a + 3b. Seen as a map with six branches modulo 6, the product of the multipliers is 6⁶ = d^d, so going up and going down are exactly balanced. The case s = 1, which no pair (a, b) gives, is the example of Chris Smyth (1993) in Matthews' survey, where every orbit ends in a cycle.
+Everything depends on the single number s = 2a + 3b. Seen as a map with six branches modulo 6, the product of the multipliers is 6⁶ = d^d, so going up and going down would cancel exactly if every residue class were visited equally often. That is what "balanced" means here. The case s = 1, which no pair (a, b) gives, is the example of Chris Smyth (1993) in Matthews' survey, where every orbit ends in a cycle.
 
 ## A case you can check by hand
 
-Take a = 2, b = 1 and write y = n + 3. Then y goes to 3y/2 when y is even and to floor((2y+6)/3) when y is odd.
+Take a = 2, b = 1 and write y = n + 3, so y ≥ 4. Then y goes to 3y/2 when y is even and to floor((2y+6)/3) when y is odd.
 
 - If y = 3m is odd, the next two values are 2m + 2 and 3m + 3. The orbit keeps a multiple of 3 and grows forever.
 - If y is even, multiplying by 3/2 until it is odd gives an odd multiple of 3, so it also grows forever.
@@ -36,12 +36,12 @@ For s ≥ 4, a short recurrence decides everything. Start with c₀ = 0. For k =
 |---|---|---|
 | A | Dichotomy | With a return, the orbits that go to infinity have Banach density one and the others end in finitely many cycles. Without a return, every orbit ends in a cycle. |
 | B | Finite certificate | A return, if any, comes before height 4(s−1). Otherwise a repetition cᵢ = cₖ certifies that none exists. |
-| C | Size of the exceptions | At most O(X^α) exceptions in any interval of length X, with α = log(3^H − 1)/log(3^H) < 1. |
+| C | Size of the exceptions | With a return, at most O(X^α) orbits starting in any interval of length X fail to go to infinity, with α = log(3^H − 1)/log(3^H) < 1. |
 | D | Speed | Every escaping orbit grows linearly or exponentially, depending on the parity of p_H/2^H. |
-| E | Infinite basins | For H ≥ 3 there is a finite test that decides whether a cycle attracts infinitely many starting values. |
+| E | Infinite basins | For H ≤ 2 the exceptions are finitely many. For H ≥ 3 there is a finite test that decides whether a cycle attracts infinitely many starting values. |
 | F | Infinitely many such maps | For s = 660 + 2592k and s = 720 + 2592k some cycle has an infinite basin of density zero. For a = 0, b = 220 it is 1389 → 2083 → 3124 → 2302 → 1754. |
 
-The small values are different: for s = 0, 2 and 3 every orbit ends in a cycle, and for s = 2 and 3 there are infinitely many 2-cycles.
+The small values are different: for s = 0, 2 and 3 every orbit ends in a cycle, and for s = 2 and 3 there are infinitely many 2-cycles. For s = 2 and 3 the first statement has a short proof by hand and is not in Lean; the infinitely many 2-cycles are.
 
 **Where to find each result in Lean** (all in `lean/GAB_R1_criba.lean`):
 
@@ -66,7 +66,7 @@ The detailed statements, with all hypotheses, are in the manuscripts in `docs/`.
 | Axiom queries, only `propext`, `Classical.choice`, `Quot.sound` | 212 of 212 |
 | SHA-256 of the 28 frozen files | 28 of 28 |
 | Six proof checkers on the 4 modules that cover all 24: Lean 4.37, Lean paranoid, Nanoda, ConLeche, ConRon and Lean4Lean 4.30. The first two share Lean's own kernel. The other four are external programs, but not fully independent of each other: ConRon is a port of ConLeche, and Lean4Lean a port of the official kernel | 24 of 24 accepted |
-| The same six kernels on a deliberately false proof | rejected by all 6 |
+| The same six checkers on a deliberately false proof | rejected by all 6 |
 | Blind readings of main statements by a second AI | 6 of 6 |
 
 No module uses `sorry`, `native_decide` or extra axioms.
@@ -77,7 +77,7 @@ No module uses `sorry`, `native_decide` or extra axioms.
 lean lean/GAB_R1_criba.lean
 ```
 
-This file contains, word for word, the 21 modules from N4 onwards. N4 to N16 and the closing modules are cumulative: each one repeats the previous ones, so checking the last one is enough. N1 (three worked cases) needs Mathlib, at the version recorded in `lean/lake-manifest.json`; the other files need nothing else.
+This file contains, word for word, the code of the 21 modules from N4 onwards. N4 to N16 and the closing modules are cumulative: each one repeats the previous ones, so checking the last one is enough. N1 (three worked cases) needs Mathlib, at the version recorded in `lean/lake-manifest.json`; the other files need nothing else.
 
 `verification/resumen.txt` is the first run and says 23 of 24. The missing check finished later and is in `GAB_N1.lean4lean_fresh.log`. The full account is in `docs/GAB_R1_R2_Multikernel_Verification.md`.
 
@@ -85,12 +85,12 @@ This file contains, word for word, the 21 modules from N4 onwards. N4 to N16 and
 
 - Nothing here proves or disproves the Collatz conjecture or Mahler's problem.
 - No mathematician has reviewed these results yet.
-- We are not aware of a previous classification of this family, but the search of the literature is not complete. In particular the escape of almost all orbits with infinitely many exceptions of density zero already occurs, for a different map, in Stolarsky (1998).
+- We are not aware of a previous classification of this family, but the search of the literature is not complete. In particular the escape of almost all orbits with infinitely many exceptions of density zero already occurs, for a different map, in Stolarsky (1998). We know that paper from its abstract and from published reviews; we have not yet read the full text.
 - Lean checks the proofs of the formal statements. Whether they say what the manuscripts say was checked by comparison tables and blind readings, not by a person.
 
 ## How it was made
 
-The question and the direction are mine. The proofs, the Lean modules and the checks were developed with three AI systems: ChatGPT ("Dodo") coordinated and audited, Claude wrote most Lean modules and the comparison tables, and Gemini made blind audits. I compiled and checked everything on my own computer.
+The question and the direction are mine. The proofs, the Lean modules and the checks were developed with three AI systems: ChatGPT ("Dodo") coordinated and audited, Claude wrote most Lean modules and the comparison tables, and Gemini made blind audits. I compiled the modules and ran the checks on my own computer.
 
 ## Related work
 
@@ -107,8 +107,8 @@ The manuscripts, the comparison tables, the bibliography record and the comments
 
 ```
 lean/            24 Lean modules (N1 … N16 and eight closing modules)
-docs/            manuscripts R1 and R2, comparison tables, bibliography record
-verification/    hashes, kernel results and logs
+docs/            manuscripts R1 and R2, comparison tables, bibliography and verification records
+verification/    hashes, checker results and logs
 scripts/         the script that runs the six checkers (written for the author's folders; adapt the paths)
 ```
 

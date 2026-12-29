@@ -16,11 +16,11 @@ g(n) = floor(3n/2) + a   si n es impar
 g(n) = floor(2n/3) + b   si n es par
 ```
 
-Todo depende de un solo número, s = 2a + 3b. Vista como función de seis ramas módulo 6, el producto de los multiplicadores es 6⁶ = d^d: subir y bajar están exactamente compensados. El caso s = 1, que no sale con ningún par (a, b), es el ejemplo de Chris Smyth (1993) recogido por Matthews, en el que todas las órbitas acaban en un ciclo.
+Todo depende de un solo número, s = 2a + 3b. Vista como función de seis ramas módulo 6, el producto de los multiplicadores es 6⁶ = d^d: subir y bajar se compensarían exactamente si todos los restos se visitaran por igual. Eso significa aquí «equilibrada». El caso s = 1, que no sale con ningún par (a, b), es el ejemplo de Chris Smyth (1993) recogido por Matthews, en el que todas las órbitas acaban en un ciclo.
 
 ## Un caso que se comprueba a mano
 
-Con a = 2 y b = 1, sea y = n + 3. Entonces y pasa a 3y/2 si es par y a floor((2y+6)/3) si es impar.
+Con a = 2 y b = 1, sea y = n + 3, así que y ≥ 4. Entonces y pasa a 3y/2 si es par y a floor((2y+6)/3) si es impar.
 
 - Si y = 3m es impar, los dos valores siguientes son 2m + 2 y 3m + 3. La órbita sigue siendo múltiplo de 3 y crece sin fin.
 - Si y es par, al multiplicar por 3/2 hasta que sea impar sale un múltiplo impar de 3, y también crece sin fin.
@@ -36,12 +36,12 @@ Para s ≥ 4, una recurrencia corta lo decide todo. Se empieza con c₀ = 0. Par
 |---|---|---|
 | A | Dicotomía | Con retorno, las órbitas que se van a infinito tienen densidad de Banach uno y las demás acaban en un número finito de ciclos. Sin retorno, todas acaban en ciclos. |
 | B | Certificado finito | Si hay retorno, llega antes de la altura 4(s−1). Si no, una repetición cᵢ = cₖ lo certifica. |
-| C | Cuántas excepciones | Como mucho del orden de X^α en cualquier intervalo de longitud X, con α = log(3^H − 1)/log(3^H) < 1. |
+| C | Cuántas excepciones | Con retorno, de los números de cualquier intervalo de longitud X, como mucho del orden de X^α no se van a infinito, con α = log(3^H − 1)/log(3^H) < 1. |
 | D | Velocidad | Toda órbita que escapa crece de forma lineal o exponencial, según la paridad de p_H/2^H. |
-| E | Cuencas infinitas | Con H ≥ 3 hay una prueba finita que decide si un ciclo atrae infinitos valores iniciales. |
+| E | Cuencas infinitas | Con H ≤ 2 las excepciones son finitas. Con H ≥ 3 hay una prueba finita que decide si un ciclo atrae infinitos valores iniciales. |
 | F | Infinitas funciones así | Para s = 660 + 2592k y s = 720 + 2592k hay un ciclo con cuenca infinita de densidad cero. Con a = 0 y b = 220 es 1389 → 2083 → 3124 → 2302 → 1754. |
 
-Los valores pequeños son distintos: para s = 0, 2 y 3 todas las órbitas acaban en ciclos, y para s = 2 y 3 hay infinitos ciclos de dos elementos.
+Los valores pequeños son distintos: para s = 0, 2 y 3 todas las órbitas acaban en ciclos, y para s = 2 y 3 hay infinitos ciclos de dos elementos. Que con s = 2 y 3 todas acaben en ciclos tiene una demostración corta a mano y no está en Lean; los infinitos ciclos sí.
 
 **Dónde está cada resultado en Lean** (todo en `lean/GAB_R1_criba.lean`):
 
@@ -77,7 +77,7 @@ Ningún módulo usa `sorry`, `native_decide` ni axiomas propios.
 lean lean/GAB_R1_criba.lean
 ```
 
-Ese archivo contiene, letra por letra, los 21 módulos desde N4. Los módulos de N4 a N16 y los de cierre son acumulativos: cada uno repite los anteriores, así que basta con comprobar el último. N1 (tres casos resueltos) necesita Mathlib, en la versión que indica `lean/lake-manifest.json`; los demás no necesitan nada más.
+Ese archivo contiene, letra por letra, el código de los 21 módulos desde N4. Los módulos de N4 a N16 y los de cierre son acumulativos: cada uno repite los anteriores, así que basta con comprobar el último. N1 (tres casos resueltos) necesita Mathlib, en la versión que indica `lean/lake-manifest.json`; los demás no necesitan nada más.
 
 `verification/resumen.txt` es la primera ejecución y dice 23 de 24. La comprobación que faltaba terminó después y está en `GAB_N1.lean4lean_fresh.log`. El relato completo está en `docs/GAB_R1_R2_Multikernel_Verification.md`.
 
@@ -85,12 +85,12 @@ Ese archivo contiene, letra por letra, los 21 módulos desde N4. Los módulos de
 
 - Nada de esto demuestra ni refuta la conjetura de Collatz ni el problema de Mahler.
 - Ningún matemático ha revisado todavía estos resultados.
-- No conocemos una clasificación anterior de esta familia, pero la búsqueda bibliográfica no está terminada. En concreto, que casi todas las órbitas escapen con infinitas excepciones de densidad cero ya ocurre, en otra función, en Stolarsky (1998).
+- No conocemos una clasificación anterior de esta familia, pero la búsqueda bibliográfica no está terminada. En concreto, que casi todas las órbitas escapen con infinitas excepciones de densidad cero ya ocurre, en otra función, en Stolarsky (1998). Conocemos ese artículo por su resumen y por reseñas publicadas; aún no hemos leído el texto completo.
 - Lean comprueba las demostraciones de los enunciados formales. Que esos enunciados digan lo mismo que los manuscritos se ha comprobado con tablas de cotejo y lecturas ciegas, no por una persona.
 
 ## Cómo se hizo
 
-La pregunta y la dirección son mías. Las demostraciones, los módulos de Lean y las comprobaciones se desarrollaron con tres sistemas de IA: ChatGPT («Dodo») coordinó y auditó, Claude escribió la mayoría de los módulos de Lean y las tablas de cotejo, y Gemini hizo las auditorías ciegas. Yo lo compilé y lo comprobé todo en mi ordenador.
+La pregunta y la dirección son mías. Las demostraciones, los módulos de Lean y las comprobaciones se desarrollaron con tres sistemas de IA: ChatGPT («Dodo») coordinó y auditó, Claude escribió la mayoría de los módulos de Lean y las tablas de cotejo, y Gemini hizo las auditorías ciegas. Yo compilé los módulos y ejecuté las comprobaciones en mi ordenador.
 
 ## Trabajos relacionados
 
@@ -107,7 +107,7 @@ Los manuscritos, las tablas, el registro bibliográfico y los comentarios de los
 
 ```
 lean/            24 módulos de Lean (N1 … N16 y ocho módulos de cierre)
-docs/            manuscritos R1 y R2, tablas de cotejo, registro bibliográfico
+docs/            manuscritos R1 y R2, tablas de cotejo, registro bibliográfico y certificado de verificación
 verification/    huellas, resultados de los verificadores y registros
 scripts/         el programa que pasa los seis verificadores (hecho para las carpetas del autor; hay que adaptar las rutas)
 ```
