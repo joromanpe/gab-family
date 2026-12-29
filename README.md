@@ -121,7 +121,7 @@ Code in `lean/` and `scripts/`: MIT. Texts in `docs/`: CC BY 4.0.
 
 ## How to cite
 
-Román Pérez, J. L. (2026). *gab-family: escape and infinite exceptional basins in a balanced family of generalized Collatz maps* (v1.0.0). Zenodo. DOI: to be added.
+Román Pérez, J. L. (2026). *gab-family: escape and infinite exceptional basins in a balanced family of generalized Collatz maps* (v1.0.0). Zenodo. DOI: [10.5281/zenodo.25772699](https://doi.org/10.5281/zenodo.25772699).
 
 ## Acknowledgements
 

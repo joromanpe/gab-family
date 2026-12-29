@@ -2,6 +2,7 @@ cff-version: 1.2.0
 message: "If you use this work, please cite it as below."
 title: "gab-family: escape and infinite exceptional basins in a balanced family of generalized Collatz maps"
 version: 1.0.0
+doi: 10.5281/zenodo.25772699
 date-released: 2026-12-30
 license: MIT
 authors:
